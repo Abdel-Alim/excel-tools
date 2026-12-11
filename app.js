@@ -4913,6 +4913,7 @@
       });
       to.value = 'دولار';
       $('nv-rateField').hidden = false;
+      updateRateLabel();
       return;
     }
     $('nv-rateField').hidden = true;
@@ -4995,31 +4996,40 @@
     });
 
     /* حاسبة النسبة */
-    function showPercent(boxId, res) {
+    function showPercent(boxId, res, kind) {
       var box = $(boxId);
       if (res.error) { box.innerHTML = '<p class="err">' + U.esc(res.error) + '</p>'; return; }
       var steps = (res.steps || []).map(function (s) { return '<li>' + U.esc(s) + '</li>'; }).join('');
-      box.innerHTML = '<div class="stats" style="margin-top:10px"><div class="stat"><b>' + U.esc(formatResult(res.value)) + '</b><span>الناتج</span></div></div>' +
+      var label = kind === 'amount' ? 'المبلغ' : 'النسبة';
+      box.innerHTML = '<div class="stats" style="margin-top:10px"><div class="stat"><b>' + U.esc(formatResult(res.value, kind)) + '</b><span>' + label + '</span></div></div>' +
         '<ul style="margin:8px 0 0;padding-inline-start:20px">' + steps + '</ul>';
     }
-    function formatResult(v) {
+    function formatResult(v, kind) {
       if (typeof v !== 'number') return String(v);
+      if (kind === 'amount') return num(v);
       var pct = v * 100;
       return (Math.abs(pct) < 1000 ? pct.toFixed(2) + '%' : pct.toFixed(1) + '%');
     }
 
     $('nv-p1-go').addEventListener('click', function () {
-      showPercent('nv-p1-out', XTN.percentOf($('nv-p1-part').value, $('nv-p1-total').value));
+      showPercent('nv-p1-out', XTN.percentOf($('nv-p1-part').value, $('nv-p1-total').value), 'ratio');
     });
     $('nv-p2-go').addEventListener('click', function () {
-      showPercent('nv-p2-out', XTN.percentChange($('nv-p2-old').value, $('nv-p2-new').value));
+      showPercent('nv-p2-out', XTN.percentChange($('nv-p2-old').value, $('nv-p2-new').value), 'ratio');
     });
     $('nv-p3-go').addEventListener('click', function () {
-      showPercent('nv-p3-out', XTN.percentAdd($('nv-p3-total').value, $('nv-p3-pct').value));
+      showPercent('nv-p3-out', XTN.percentAdd($('nv-p3-total').value, $('nv-p3-pct').value), 'amount');
     });
 
     /* الوحدات */
     $('nv-cat').addEventListener('change', fillUnits);
+    $('nv-from').addEventListener('change', updateRateLabel);
+    $('nv-to').addEventListener('change', updateRateLabel);
+    function updateRateLabel() {
+      var el = $('nv-rateLabel');
+      if (!el) return;
+      el.textContent = 'معدل التحويل: 1 ' + $('nv-from').value + ' = كام ' + $('nv-to').value + '؟';
+    }
     $('nv-u-go').addEventListener('click', function () {
       var cat = $('nv-cat').value;
       var res = XTN.convertUnit($('nv-value').value, cat, $('nv-from').value, $('nv-to').value, $('nv-rate').value);

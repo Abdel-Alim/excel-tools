@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div class="wrap">
@@ -1248,7 +1248,7 @@
         <div class="field" style="flex:1"><label for="nv-from">من</label><select id="nv-from"></select></div>
         <div class="field" style="flex:1"><label for="nv-to">إلى</label><select id="nv-to"></select></div>
       </div>
-      <div class="field" id="nv-rateField" hidden><label for="nv-rate">المعدل (كام من العملة التانية = 1 من الأولى)</label><input type="text" id="nv-rate" placeholder="50"></div>
+      <div class="field" id="nv-rateField" hidden><label for="nv-rate" id="nv-rateLabel">معدل التحويل: 1 من العملة الأولى = كام من التانية؟</label><input type="text" id="nv-rate" placeholder="50"></div>
       <div class="row"><button class="btn" id="nv-u-go" type="button">حوّل</button></div>
       <div id="nv-u-out"></div>
     </section>
@@ -1270,6 +1270,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
