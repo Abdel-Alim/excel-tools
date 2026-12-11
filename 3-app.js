@@ -1,0 +1,1743 @@
+/* منضّف الإكسل — منطق التنضيف.
+   كل الحساب جوه المتصفح. الملف ما بيتبعتش لأي سيرفر. */
+(function (root) {
+  'use strict';
+
+  var DEFAULT_OPTIONS = {
+    headerRow: true,
+    trimSpaces: true,
+    normalizeDates: true,
+    dateFormat: 'iso',      // 'iso' => 2024-01-05   |   'dmy' => 05/01/2024
+    removeDuplicates: true,
+    unifyHeaders: true,
+    removeEmptyRows: true,
+    numbersAsText: true
+  };
+
+  /* ---------- نصوص ---------- */
+
+  function pad2(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+
+  function collapseSpaces(v) {
+    return String(v)
+      .replace(/[\s\u00A0\u2000-\u200B\u202F\u205F\u3000]+/g, ' ')
+      .trim();
+  }
+
+  function isBlank(v) {
+    if (v === null || v === undefined) return true;
+    if (typeof v === 'string') return v.trim() === '';
+    return false;
+  }
+
+  function isDateObject(v) {
+    return v && typeof v === 'object' && v.__date;
+  }
+
+  /* ---------- تواريخ ---------- */
+
+  function isDateFmt(z) {
+    if (!z || typeof z !== 'string') return false;
+    var s = z
+      .replace(/\[[^\]]*\]/g, '')
+      .replace(/"[^"]*"/g, '')
+      .replace(/\\./g, '');
+    if (/general/i.test(s)) return false;
+    return /[yd]/i.test(s);           // لازم يكون فيها يوم أو سنة
+  }
+
+  function validParts(y, m, d, H, M) {
+    if (!(y >= 1900 && y <= 2200)) return null;
+    if (!(m >= 1 && m <= 12)) return null;
+    if (!(d >= 1 && d <= 31)) return null;
+    var dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    if (d > dim) return null;
+    var hh = null, mm = null;
+    if (H !== undefined && H !== null && H !== '') {
+      hh = +H; mm = (M === undefined || M === null || M === '') ? 0 : +M;
+      if (!(hh >= 0 && hh <= 23) || !(mm >= 0 && mm <= 59)) return null;
+    }
+    return { y: y, m: m, d: d, H: hh, M: mm };
+  }
+
+  function formatParts(p, fmt) {
+    if (!p) return '';
+    var date = fmt === 'dmy'
+      ? pad2(p.d) + '/' + pad2(p.m) + '/' + p.y
+      : p.y + '-' + pad2(p.m) + '-' + pad2(p.d);
+    var hasTime = (p.H !== null && p.H !== undefined) && !(p.H === 0 && (!p.M || p.M === 0));
+    var time = hasTime ? ' ' + pad2(p.H) + ':' + pad2(p.M || 0) : '';
+    return date + time;
+  }
+
+  function looksLikeDate(text) {
+    return /^\d{1,4}[-\/]\d{1,2}[-\/]\d{1,4}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.test(String(text).trim());
+  }
+
+  /* نص شكله تاريخ: 2024-01-05 أو 5/1/2024 أو 5-1-2024 (+ وقت اختياري) */
+  function partsFromText(text, dayFirst) {
+    var t = String(text).trim();
+    var m = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(t);
+    if (m) return validParts(+m[1], +m[2], +m[3], m[4], m[5]);
+    m = /^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})(?:[ T](\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(t);
+    if (m) {
+      var a = +m[1], b = +m[2], y = +m[3];
+      if (m[3].length === 2) y += (y < 70 ? 2000 : 1900);
+      var day, mon;
+      if (a > 12 && b <= 12) { day = a; mon = b; }
+      else if (b > 12 && a <= 12) { day = b; mon = a; }
+      else if (dayFirst) { day = a; mon = b; }
+      else { mon = a; day = b; }
+      return validParts(y, mon, day, m[4], m[5]);
+    }
+    return null;
+  }
+
+  /* ---------- أرقام مخزّنة كنص ---------- */
+
+  function numberFromText(text) {
+    var t = String(text).trim();
+    if (t === '') return { skip: 'blank' };
+
+    if (/^[-+]?\d+$/.test(t)) {
+      var digits = t.replace(/^[-+]/, '');
+      if (digits.length > 1 && digits.charAt(0) === '0') return { skip: 'leadingZero' };
+      if (digits.length > 15) return { skip: 'tooLong' };
+      return { value: Number(t) };
+    }
+    if (/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) {
+      var plain = t.replace(/,/g, '');
+      if (plain.replace(/^[-+]/, '').replace('.', '').length > 15) return { skip: 'tooLong' };
+      return { value: Number(plain), plain: plain };
+    }
+    if (/^[-+]?\d+\.\d+$/.test(t) || /^[-+]?0\.\d+$/.test(t)) {
+      if (t.replace(/^[-+]/, '').replace('.', '').length > 15) return { skip: 'tooLong' };
+      var n = Number(t);
+      if (!isFinite(n)) return { skip: 'notNumber' };
+      return { value: n };
+    }
+    return { skip: 'notNumber' };
+  }
+
+  /* ---------- تحويل الشيت لشبكة قيم ---------- */
+
+  function valueFromCell(XLSX, cell) {
+    if (!cell) return null;
+    if (cell.t === 'n') {
+      if (cell.z && isDateFmt(cell.z) && XLSX.SSF && XLSX.SSF.parse_date_code) {
+        var p = XLSX.SSF.parse_date_code(cell.v);
+        if (p) return { __date: { y: p.y, m: p.m, d: p.d, H: p.H, M: p.M } };
+      }
+      return cell.v;
+    }
+    if (cell.t === 'd') {
+      var dt = (cell.v instanceof Date) ? cell.v : new Date(cell.v);
+      if (isNaN(dt.getTime())) return cell.v;
+      return { __date: { y: dt.getFullYear(), m: dt.getMonth() + 1, d: dt.getDate(), H: dt.getHours(), M: dt.getMinutes() } };
+    }
+    if (cell.t === 'b') return cell.v ? 'TRUE' : 'FALSE';
+    if (cell.t === 'e') return cell.w || '';
+    return cell.v;
+  }
+
+  function gridFromSheet(XLSX, ws) {
+    if (!ws || !ws['!ref']) return [];
+    var range = XLSX.utils.decode_range(ws['!ref']);
+    var rows = [];
+    for (var R = range.s.r; R <= range.e.r; R++) {
+      var row = [];
+      for (var C = range.s.c; C <= range.e.c; C++) {
+        row.push(valueFromCell(XLSX, ws[XLSX.utils.encode_cell({ r: R, c: C })]));
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  /* ---------- تنضيف شيت واحد ---------- */
+
+  function cellToText(v) {
+    if (v === null || v === undefined) return '';
+    if (isDateObject(v)) return formatParts(v.__date, 'iso');
+    return String(v);
+  }
+
+  function cleanSheet(name, grid, opts) {
+    var o = Object.assign({}, DEFAULT_OPTIONS, opts || {});
+    var steps = [];
+    var rows = grid.map(function (r) { return r.slice(); });
+    var rowsIn = rows.length;
+    var width = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+    rows = rows.map(function (r) { var c = r.slice(); while (c.length < width) c.push(null); return c; });
+
+    /* أعمدة فاضية في الآخر */
+    var lastCol = width - 1;
+    while (lastCol >= 0 && rows.every(function (r) { return isBlank(r[lastCol]); })) lastCol--;
+    var droppedCols = width - 1 - lastCol;
+    var cols = lastCol + 1;
+    rows = rows.map(function (r) { return r.slice(0, cols); });
+
+    if (cols <= 0) {
+      return {
+        name: name, rowsIn: rowsIn, rowsOut: 0, cols: 0, headers: [], rows: [],
+        droppedCols: 0, steps: [], empty: true
+      };
+    }
+
+    /* عناوين الأعمدة */
+    var headers, body;
+    if (o.headerRow && rows.length) {
+      headers = rows[0].map(function (v) { return cellToText(v); });
+      body = rows.slice(1);
+    } else {
+      headers = [];
+      for (var i = 0; i < cols; i++) headers.push('عمود ' + (i + 1));
+      body = rows;
+    }
+    var headersBefore = headers.slice();
+
+    if (o.headerRow && o.unifyHeaders) {
+      var seen = {};
+      var changed = [];
+      headers = headers.map(function (h, idx) {
+        var before = h;
+        var after = collapseSpaces(h);
+        if (after === '') after = 'عمود ' + (idx + 1);
+        var base = after, k = 2;
+        while (Object.prototype.hasOwnProperty.call(seen, after)) { after = base + ' (' + k + ')'; k++; }
+        seen[after] = true;
+        if (before !== after) changed.push({ col: idx + 1, before: before, after: after });
+        return after;
+      });
+      steps.push({
+        key: 'unifyHeaders',
+        label: 'توحيد عناوين الأعمدة',
+        count: changed.length,
+        unit: changed.length === 1 ? 'عنوان' : 'عنوان',
+        items: changed.slice(0, 6),
+        more: Math.max(0, changed.length - 6)
+      });
+    }
+
+    /* الفراغات الزايدة */
+    var trimCount = 0;
+    if (o.trimSpaces) {
+      body = body.map(function (r) {
+        return r.map(function (v) {
+          if (typeof v === 'string') {
+            var after = collapseSpaces(v);
+            if (after !== v) { trimCount++; return after; }
+          }
+          return v;
+        });
+      });
+      steps.push({ key: 'trimSpaces', label: 'حذف الفراغات الزايدة', count: trimCount, unit: 'خلية' });
+    }
+
+    /* التواريخ */
+    var dateCount = 0, dateExamples = [], badDates = 0;
+    if (o.normalizeDates) {
+      body = body.map(function (r) {
+        return r.map(function (v) {
+          var before = null, parts = null;
+          if (isDateObject(v)) { parts = v.__date; before = formatParts(parts, 'iso'); }
+          else if (typeof v === 'string' && v.trim() !== '') {
+            parts = partsFromText(v, true);
+            if (parts) before = v;
+            else if (looksLikeDate(v)) badDates++;
+          }
+          if (!parts) return v;
+          var after = formatParts(parts, o.dateFormat);
+          if (after === before && typeof v === 'string') return v;
+          if (typeof v === 'string' && after === v) return v;
+          dateCount++;
+          if (dateExamples.length < 4 && before !== after) dateExamples.push({ before: before, after: after });
+          return after;
+        });
+      });
+      steps.push({
+        key: 'normalizeDates', label: 'توحيد شكل التواريخ', count: dateCount, unit: 'تاريخ', items: dateExamples,
+        note: badDates ? ('سيبنا ' + badDates + ' خلية شكلها تاريخ بس مش تاريخ صحيح (زي 31/2)') : ''
+      });
+    }
+
+    /* الأرقام المخزّنة كنص */
+    var numCount = 0, numSkipped = 0, numExamples = [], skipReasons = { leadingZero: 0, tooLong: 0 };
+    if (o.numbersAsText) {
+      body = body.map(function (r) {
+        return r.map(function (v) {
+          if (typeof v !== 'string' || v.trim() === '') return v;
+          var res = numberFromText(v);
+          if (res.skip) {
+            if (res.skip === 'leadingZero' || res.skip === 'tooLong') {
+              numSkipped++;
+              skipReasons[res.skip]++;
+            }
+            return v;
+          }
+          numCount++;
+          if (numExamples.length < 4) numExamples.push({ before: v, after: String(res.value) });
+          return res.value;
+        });
+      });
+      steps.push({
+        key: 'numbersAsText', label: 'تبويب الأرقام المخزّنة كنص',
+        count: numCount, unit: 'خلية', items: numExamples,
+        note: numSkipped ? ('سيبنا ' + numSkipped + ' خلية زي ما هي: ' +
+          (skipReasons.leadingZero ? skipReasons.leadingZero + ' بادئة صفر (زي أرقام الموبايل والأكواد)' : '') +
+          (skipReasons.leadingZero && skipReasons.tooLong ? ' و ' : '') +
+          (skipReasons.tooLong ? skipReasons.tooLong + ' أطول من 15 رقم' : '')) : ''
+      });
+    }
+
+    /* الصفوف الفاضية */
+    var emptyRemoved = 0;
+    if (o.removeEmptyRows) {
+      var kept = [];
+      body.forEach(function (r) {
+        var blank = r.every(isBlank);
+        if (blank) emptyRemoved++; else kept.push(r);
+      });
+      body = kept;
+      steps.push({ key: 'removeEmptyRows', label: 'حذف الصفوف الفاضية', count: emptyRemoved, unit: 'صف' });
+    }
+
+    /* الصفوف المكررة */
+    var dupRemoved = 0, dupGroups = 0;
+    if (o.removeDuplicates) {
+      var seenRows = {}, out = [];
+      body.forEach(function (r) {
+        var key = r.map(function (v) { return isBlank(v) ? '' : String(v); }).join('\u0001');
+        if (Object.prototype.hasOwnProperty.call(seenRows, key)) {
+          if (seenRows[key] === 1) dupGroups++;
+          seenRows[key]++;
+          dupRemoved++;
+        } else {
+          seenRows[key] = 1;
+          out.push(r);
+        }
+      });
+      body = out;
+      steps.push({ key: 'removeDuplicates', label: 'حذف الصفوف المكررة', count: dupRemoved, unit: 'صف', note: dupGroups ? ('في ' + dupGroups + ' مجموعة مكررة') : '' });
+    }
+
+    return {
+      name: name,
+      rowsIn: rowsIn,
+      rowsOut: body.length,
+      cols: cols,
+      headers: headers,
+      headersBefore: headersBefore,
+      rows: body,
+      droppedCols: droppedCols,
+      steps: steps,
+      empty: false
+    };
+  }
+
+  function cleanWorkbook(XLSX, wb, opts) {
+    return wb.SheetNames.map(function (nm) {
+      return cleanSheet(nm, gridFromSheet(XLSX, wb.Sheets[nm]), opts);
+    });
+  }
+
+  var api = {
+    DEFAULT_OPTIONS: DEFAULT_OPTIONS,
+    cleanSheet: cleanSheet,
+    cleanWorkbook: cleanWorkbook,
+    gridFromSheet: gridFromSheet,
+    collapseSpaces: collapseSpaces,
+    partsFromText: partsFromText,
+    formatParts: formatParts,
+    numberFromText: numberFromText,
+    isDateFmt: isDateFmt
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.Cleaner = api;
+})(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — المنطق المشترك: قراءة، كتابة، دمج، تقسيم، تحويل، مقارنة، ZIP.
+   كل الحساب جوه المتصفح. مفيش أي طلب شبكة. */
+(function (root) {
+  'use strict';
+
+  var Cleaner = root.Cleaner || (typeof require === 'function' ? require('./core-clean.js') : null);
+  var XLSX = root.XLSX || (typeof require === 'function' ? require('../vendor/xlsx.full.min.js') : null);
+
+  /* ---------- قيم الخلايا ---------- */
+
+  function isDateObj(v) { return v && typeof v === 'object' && v.__date; }
+
+  function dateToJS(v) {
+    var p = v.__date;
+    return new Date(p.y, p.m - 1, p.d, p.H || 0, p.M || 0, 0);
+  }
+
+  function toText(v) {
+    if (v === null || v === undefined) return '';
+    if (isDateObj(v)) return Cleaner ? Cleaner.formatParts(v.__date, 'iso') : String(v.__date.y);
+    if (v instanceof Date) return isoDate(v);
+    return String(v);
+  }
+
+  function pad2(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+
+  function isoDate(d) {
+    var s = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    if (d.getHours() || d.getMinutes()) s += ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    return s;
+  }
+
+  function isBlank(v) {
+    if (v === null || v === undefined) return true;
+    if (typeof v === 'string') return v.trim() === '';
+    return false;
+  }
+
+  function gridFromSheet(ws) {
+    if (!ws || !ws['!ref']) return [];
+    var range = XLSX.utils.decode_range(ws['!ref']);
+    var rows = [];
+    for (var R = range.s.r; R <= range.e.r; R++) {
+      var row = [];
+      for (var C = range.s.c; C <= range.e.c; C++) {
+        var cell = ws[XLSX.utils.encode_cell({ r: R, c: C })];
+        row.push(cell ? cellValue(cell) : null);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function cellValue(cell) {
+    if (!cell) return null;
+    if (cell.t === 'n') {
+      if (cell.z && Cleaner && Cleaner.isDateFmt(cell.z) && XLSX.SSF && XLSX.SSF.parse_date_code) {
+        var p = XLSX.SSF.parse_date_code(cell.v);
+        if (p) return { __date: { y: p.y, m: p.m, d: p.d, H: p.H, M: p.M } };
+      }
+      return cell.v;
+    }
+    if (cell.t === 'd') {
+      var dt = (cell.v instanceof Date) ? cell.v : new Date(cell.v);
+      if (isNaN(dt.getTime())) return cell.v;
+      return { __date: { y: dt.getFullYear(), m: dt.getMonth() + 1, d: dt.getDate(), H: dt.getHours(), M: dt.getMinutes() } };
+    }
+    if (cell.t === 'b') return cell.v ? 'TRUE' : 'FALSE';
+    if (cell.t === 'e') return cell.w || '';
+    return cell.v;
+  }
+
+  function cellOut(v) {
+    if (isDateObj(v)) return dateToJS(v);
+    if (v === undefined) return null;
+    return v;
+  }
+
+  function aoaToSheet(rows) {
+    var out = rows.map(function (r) { return r.map(cellOut); });
+    return XLSX.utils.aoa_to_sheet(out, { cellDates: true });
+  }
+
+  function wbFromSheets(sheets) {
+    var wb = XLSX.utils.book_new();
+    var used = {};
+    sheets.forEach(function (s) {
+      var name = safeSheetName(s.name, used);
+      XLSX.utils.book_append_sheet(wb, aoaToSheet(s.rows), name);
+    });
+    return wb;
+  }
+
+  function safeSheetName(name, used) {
+    var base = String(name == null ? 'شيت' : name).replace(/[\\\/\?\*\[\]:]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!base) base = 'شيت';
+    base = base.slice(0, 31);
+    var out = base, k = 2;
+    while (used[out.toLowerCase()]) { out = (base.slice(0, 28) + ' (' + k + ')'); k++; }
+    used[out.toLowerCase()] = true;
+    return out;
+  }
+
+  function safeFileName(name) {
+    var base = String(name == null ? 'ملف' : name).replace(/[\\\/\?\*\[\]:<>|"]/g, ' ').replace(/\s+/g, ' ').trim();
+    return base || 'ملف';
+  }
+
+  function maxWidth(rows) {
+    return rows.reduce(function (m, r) { return Math.max(m, r ? r.length : 0); }, 0);
+  }
+
+  function padRows(rows, width) {
+    return rows.map(function (r) {
+      var c = (r || []).slice();
+      while (c.length < width) c.push(null);
+      return c;
+    });
+  }
+
+  function sheetInfo(wb) {
+    return wb.SheetNames.map(function (nm) {
+      var ws = wb.Sheets[nm];
+      var ref = ws && ws['!ref'];
+      var rows = 0, cols = 0;
+      if (ref) { var rg = XLSX.utils.decode_range(ref); rows = rg.e.r - rg.s.r + 1; cols = rg.e.c - rg.s.c + 1; }
+      return { name: nm, rows: rows, cols: cols, empty: !ref };
+    });
+  }
+
+  function decodeText(buf) {
+    var bytes = new Uint8Array(buf);
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) {
+      try { return new TextDecoder('windows-1256').decode(bytes); }
+      catch (e2) { return new TextDecoder('utf-8').decode(bytes); }
+    }
+  }
+
+  function isCsvName(name) { return /\.(csv|txt|tsv)$/i.test(String(name)); }
+
+  function readWorkbook(buf, fileName) {
+    var name = String(fileName || '');
+    if (isCsvName(name)) {
+      var text = decodeText(buf).replace(/^\uFEFF/, '');
+      var wb = XLSX.read(text, { type: 'string', raw: true });
+      return wb;
+    }
+    return XLSX.read(new Uint8Array(buf), { type: 'array', cellNF: true, cellDates: false });
+  }
+
+  function writeWorkbook(wb) {
+    return XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellDates: true, compression: true });
+  }
+
+  /* ---------- ZIP (من غير ضغط) لتنزيل أكتر من ملف مرة واحدة ---------- */
+
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(buf) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function zipStore(files) {
+    var enc = new TextEncoder();
+    var entries = files.map(function (f) {
+      var data = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
+      return { name: enc.encode(f.name), data: data, crc: crc32(data) };
+    });
+    var total = 0;
+    entries.forEach(function (e) { total += 30 + e.name.length + e.data.length + 46 + e.name.length; });
+    total += 22;
+    var out = new Uint8Array(total);
+    var view = new DataView(out.buffer);
+    var pos = 0;
+    var offset = 0;
+    var cdStart;
+
+    entries.forEach(function (e) {
+      e.offset = offset;
+      view.setUint32(pos, 0x04034b50, true); pos += 4;
+      view.setUint16(pos, 20, true); pos += 2;
+      view.setUint16(pos, 0x0800, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0x21, true); pos += 2;
+      view.setUint32(pos, e.crc, true); pos += 4;
+      view.setUint32(pos, e.data.length, true); pos += 4;
+      view.setUint32(pos, e.data.length, true); pos += 4;
+      view.setUint16(pos, e.name.length, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      out.set(e.name, pos); pos += e.name.length;
+      out.set(e.data, pos); pos += e.data.length;
+      offset = pos;
+    });
+
+    cdStart = pos;
+    entries.forEach(function (e) {
+      view.setUint32(pos, 0x02014b50, true); pos += 4;
+      view.setUint16(pos, 20, true); pos += 2;
+      view.setUint16(pos, 20, true); pos += 2;
+      view.setUint16(pos, 0x0800, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0x21, true); pos += 2;
+      view.setUint32(pos, e.crc, true); pos += 4;
+      view.setUint32(pos, e.data.length, true); pos += 4;
+      view.setUint32(pos, e.data.length, true); pos += 4;
+      view.setUint16(pos, e.name.length, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint32(pos, 0, true); pos += 4;
+      view.setUint32(pos, e.offset, true); pos += 4;
+      out.set(e.name, pos); pos += e.name.length;
+    });
+
+    view.setUint32(pos, 0x06054b50, true); pos += 4;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, entries.length, true); pos += 2;
+    view.setUint16(pos, entries.length, true); pos += 2;
+    view.setUint32(pos, pos + 4 - cdStart - 4 - 12, true); pos += 4;
+    view.setUint32(pos, cdStart, true); pos += 4;
+    view.setUint16(pos, 0, true); pos += 2;
+    return out.slice(0, pos);
+  }
+
+  /* ---------- الدمج ---------- */
+
+  function mergeSheets(inputs, opts) {
+    opts = opts || {};
+    var mode = opts.mode === 'append' ? 'append' : 'sheets';
+    var headerRow = opts.headerRow !== false;
+    var addSource = !!opts.addSource;
+    var warnings = [];
+    var perSheet = [];
+
+    if (mode === 'sheets') {
+      var out = [];
+      inputs.forEach(function (input) {
+        input.sheets.forEach(function (s) {
+          var rows = s.rows.map(function (r) { return r.slice(); });
+          if (addSource) {
+            rows = rows.map(function (r, i) {
+              var tag = i === 0 && headerRow ? ['الملف', 'الشيت'] : [input.fileName, s.name];
+              return tag.concat(r);
+            });
+          }
+          out.push({ name: s.name, rows: rows });
+          perSheet.push({ file: input.fileName, sheet: s.name, rowsIn: Math.max(0, rows.length - (headerRow ? 1 : 0)) });
+        });
+      });
+      var wb = wbFromSheets(out);
+      var total = perSheet.reduce(function (a, b) { return a + b.rowsIn; }, 0);
+      return { wb: wb, report: { mode: mode, sheets: perSheet, totalRows: total, warnings: warnings } };
+    }
+
+    /* وضع اللصق: كل الصفوف في شيت واحد */
+    var cols = [], colPos = {}, localMaps = [];
+    inputs.forEach(function (input) {
+      input.sheets.forEach(function (s) {
+        var rows = padRows(s.rows, maxWidth(s.rows));
+        var width = maxWidth(rows);
+        var hdr = headerRow ? (rows[0] || []) : [];
+        var map = [];
+        var seen = {};
+        for (var i = 0; i < width; i++) {
+          var base = headerRow ? String(toText(hdr[i])).replace(/\s+/g, ' ').trim() : '';
+          if (!base) base = 'عمود ' + (i + 1);
+          var key = base, k = 2;
+          while (seen[key]) { key = base + ' (' + k + ')'; k++; }
+          seen[key] = true;
+          if (!Object.prototype.hasOwnProperty.call(colPos, key)) { colPos[key] = cols.length; cols.push(key); }
+          map.push(colPos[key]);
+        }
+        localMaps.push({ input: input, sheet: s, rows: rows, map: map, headerRow: headerRow });
+      });
+    });
+
+    var offset = addSource ? 2 : 0;
+    var header = (addSource ? ['الملف', 'الشيت'] : []).concat(cols);
+    var body = [];
+    localMaps.forEach(function (item) {
+      var start = item.headerRow ? 1 : 0;
+      var count = 0;
+      for (var r = start; r < item.rows.length; r++) {
+        var row = new Array(header.length);
+        for (var c = 0; c < row.length; c++) row[c] = null;
+        if (addSource) { row[0] = item.input.fileName; row[1] = item.sheet.name; }
+        var src = item.rows[r];
+        for (var i = 0; i < item.map.length; i++) {
+          var v = src[i];
+          if (!isBlank(v)) row[offset + item.map[i]] = v;
+        }
+        body.push(row);
+        count++;
+      }
+      perSheet.push({ file: item.input.fileName, sheet: item.sheet.name, rowsIn: count });
+    });
+
+    var wb2 = wbFromSheets([{ name: opts.sheetName || 'مدموج', rows: [header].concat(body) }]);
+    var total2 = perSheet.reduce(function (a, b) { return a + b.rowsIn; }, 0);
+    return {
+      wb: wb2,
+      report: { mode: 'append', sheets: perSheet, totalRows: total2, columns: cols, warnings: warnings }
+    };
+  }
+
+  /* ---------- التقسيم ---------- */
+
+  function splitRows(rows, colIndex, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var header = headerRow ? (rows[0] || []).slice() : null;
+    var body = headerRow ? rows.slice(1) : rows;
+    var order = [], map = {}, blankRows = 0, total = 0;
+    body.forEach(function (r) {
+      if (!r) return;
+      var key = toText(r[colIndex]).replace(/\s+/g, ' ').trim();
+      if (key === '') { key = '(فاضي)'; blankRows++; }
+      if (!Object.prototype.hasOwnProperty.call(map, key)) { map[key] = []; order.push(key); }
+      map[key].push(r);
+      total++;
+    });
+    return {
+      header: header,
+      groups: order.map(function (k) { return { key: k, rows: map[k] }; }),
+      total: total,
+      blankRows: blankRows
+    };
+  }
+
+  function groupsToFiles(groups, header, baseName) {
+    var files = [];
+    var used = {};
+    groups.forEach(function (g) {
+      var nm = safeSheetName(g.key, used);
+      var rows = header ? [header].concat(g.rows) : g.rows;
+      var wb = wbFromSheets([{ name: nm, rows: rows }]);
+      files.push({ name: safeFileName(baseName) + ' - ' + nm + '.xlsx', data: new Uint8Array(writeWorkbook(wb)) });
+    });
+    return files;
+  }
+
+  function groupsToWorkbook(groups, header) {
+    var used = {};
+    var sheets = groups.map(function (g) {
+      return { name: safeSheetName(g.key, used), rows: header ? [header].concat(g.rows) : g.rows };
+    });
+    return wbFromSheets(sheets);
+  }
+
+  /* ---------- التحويل ---------- */
+
+  function csvCell(v) {
+    if (v === null || v === undefined) return '';
+    var s = toText(v);
+    if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function sheetToCsv(rows) {
+    return rows.map(function (r) { return (r || []).map(csvCell).join(','); }).join('\r\n');
+  }
+
+  function rowsToObjects(rows, headerRow) {
+    if (!rows.length) return [];
+    var header = headerRow === false ? null : rows[0];
+    var body = headerRow === false ? rows : rows.slice(1);
+    var keys = [];
+    if (header) {
+      var seen = {};
+      header.forEach(function (h, i) {
+        var base = String(toText(h)).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1));
+        var k = base, n = 2;
+        while (seen[k]) { k = base + ' (' + n + ')'; n++; }
+        seen[k] = true;
+        keys.push(k);
+      });
+    } else {
+      var w = maxWidth(body);
+      for (var i = 0; i < w; i++) keys.push('عمود ' + (i + 1));
+    }
+    return body.map(function (r) {
+      var obj = {};
+      keys.forEach(function (k, i) {
+        var v = r ? r[i] : null;
+        if (isDateObj(v)) obj[k] = toText(v);
+        else if (isBlank(v)) obj[k] = null;
+        else obj[k] = v;
+      });
+      return obj;
+    });
+  }
+
+  function csvToWorkbook(files) {
+    var used = {};
+    var sheets = files.map(function (f) {
+      var base = String(f.name).replace(/\.[^.]+$/, '');
+      return { name: safeSheetName(base, used), rows: f.rows };
+    });
+    return wbFromSheets(sheets);
+  }
+
+  /* ---------- المقارنة ---------- */
+
+  function normValue(v, opts) {
+    if (isBlank(v)) return '';
+    if (isDateObj(v)) return toText(v);
+    if (typeof v === 'number') return String(v);
+    var s = String(v);
+    if (opts.ignoreSpaces !== false) s = s.replace(/[\s\u00A0\u2000-\u200B]+/g, ' ').trim();
+    if (opts.ignoreCase !== false) s = s.toLowerCase();
+    return s;
+  }
+
+  function compareRows(aRows, bRows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var keyIndex = (opts.keyIndex === null || opts.keyIndex === undefined || opts.keyIndex < 0) ? null : opts.keyIndex;
+    var aHeader = headerRow ? (aRows[0] || []) : [];
+    var bHeader = headerRow ? (bRows[0] || []) : [];
+    var aBody = headerRow ? aRows.slice(1) : aRows;
+    var bBody = headerRow ? bRows.slice(1) : bRows;
+    var width = Math.max(maxWidth(aBody), maxWidth(bBody), maxWidth([aHeader]), maxWidth([bHeader]));
+    var colName = function (i) {
+      var h = toText((aHeader[i] !== undefined ? aHeader[i] : bHeader[i]));
+      return h.trim() ? h : ('عمود ' + (i + 1));
+    };
+
+    var added = [], removed = [], changed = [], same = 0, dupA = 0, dupB = 0;
+
+    if (keyIndex === null) {
+      var n = Math.max(aBody.length, bBody.length);
+      for (var i = 0; i < n; i++) {
+        var a = aBody[i], b = bBody[i];
+        if (!a) { added.push({ index: i + 1, row: b }); continue; }
+        if (!b) { removed.push({ index: i + 1, row: a }); continue; }
+        var cells = [];
+        for (var c = 0; c < width; c++) {
+          if (normValue(a[c], opts) !== normValue(b[c], opts)) cells.push({ col: c + 1, name: colName(c), before: a[c], after: b[c] });
+        }
+        if (cells.length) changed.push({ index: i + 1, before: a, after: b, cells: cells });
+        else same++;
+      }
+      return { mode: 'position', added: added, removed: removed, changed: changed, same: same, totalA: aBody.length, totalB: bBody.length, columns: width };
+    }
+
+    function buildIndex(rows) {
+      var map = {}, order = [], dups = 0;
+      rows.forEach(function (r) {
+        var k = normValue(r[keyIndex], opts);
+        if (Object.prototype.hasOwnProperty.call(map, k)) { dups++; return; }
+        map[k] = { row: r, display: toText(r[keyIndex]).trim() };
+        order.push(k);
+      });
+      return { map: map, order: order, dups: dups };
+    }
+    var ia = buildIndex(aBody), ib = buildIndex(bBody);
+    dupA = ia.dups; dupB = ib.dups;
+
+    ia.order.forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(ib.map, k)) removed.push({ key: ia.map[k].display, row: ia.map[k].row });
+    });
+    ib.order.forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(ia.map, k)) added.push({ key: ib.map[k].display, row: ib.map[k].row });
+    });
+    ia.order.forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(ib.map, k)) return;
+      var a = ia.map[k].row, b = ib.map[k].row;
+      var cells = [];
+      for (var c = 0; c < width; c++) {
+        if (c === keyIndex) continue;
+        if (normValue(a[c], opts) !== normValue(b[c], opts)) cells.push({ col: c + 1, name: colName(c), before: a[c], after: b[c] });
+      }
+      if (cells.length) changed.push({ key: ia.map[k].display, before: a, after: b, cells: cells });
+      else same++;
+    });
+
+    return {
+      mode: 'key', keyIndex: keyIndex, keyName: colName(keyIndex),
+      added: added, removed: removed, changed: changed, same: same,
+      totalA: aBody.length, totalB: bBody.length, columns: width, duplicateKeys: dupA + dupB
+    };
+  }
+
+  function compareToWorkbook(result, aHeader, bHeader) {
+    var used = {};
+    var summary = [['البند', 'العدد'], ['صفوف الملف الأول', result.totalA], ['صفوف الملف الثاني', result.totalB],
+      ['صفوف متطابقة', result.same], ['صفوف مضافة', result.added.length],
+      ['صفوف مشالة', result.removed.length], ['صفوف اتغيرت', result.changed.length]];
+    if (result.mode === 'key') summary.push(['عمود المقارنة', result.keyName]);
+    var sheets = [{ name: safeSheetName('الملخص', used), rows: summary }];
+
+    var changedRows = [['مكان الصف / المفتاح', 'العمود', 'قبل', 'بعد']];
+    result.changed.forEach(function (c) {
+      var where = c.key !== undefined ? c.key : c.index;
+      c.cells.forEach(function (cell) {
+        changedRows.push([where, cell.name, diffCell(cell.before), diffCell(cell.after)]);
+      });
+    });
+    sheets.push({ name: safeSheetName('متغير', used), rows: changedRows });
+
+    var lead = result.mode === 'key' ? [] : ['مكان الصف'];
+    var addedRows = [lead.concat(headerNames(aHeader, bHeader, result.columns))];
+    result.added.forEach(function (r) { addedRows.push((lead.length ? [r.index] : []).concat(fill(r.row, result.columns))); });
+    sheets.push({ name: safeSheetName('مضاف', used), rows: addedRows });
+
+    var removedRows = [lead.concat(headerNames(aHeader, bHeader, result.columns))];
+    result.removed.forEach(function (r) { removedRows.push((lead.length ? [r.index] : []).concat(fill(r.row, result.columns))); });
+    sheets.push({ name: safeSheetName('مشال', used), rows: removedRows });
+
+    return wbFromSheets(sheets);
+  }
+
+  function diffCell(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'number') return v;
+    return toText(v);
+  }
+
+  function headerNames(aHeader, bHeader, width) {
+    var out = [];
+    for (var i = 0; i < width; i++) {
+      var h = toText(aHeader[i] !== undefined ? aHeader[i] : bHeader[i]);
+      out.push(h.trim() ? h : ('عمود ' + (i + 1)));
+    }
+    return out;
+  }
+
+  function fill(row, width) {
+    var out = [];
+    for (var i = 0; i < width; i++) out.push(row && row[i] !== undefined ? row[i] : null);
+    return out;
+  }
+
+  var api = {
+    XLSX: XLSX,
+    gridFromSheet: gridFromSheet,
+    cellValue: cellValue,
+    aoaToSheet: aoaToSheet,
+    wbFromSheets: wbFromSheets,
+    sheetInfo: sheetInfo,
+    readWorkbook: readWorkbook,
+    writeWorkbook: writeWorkbook,
+    decodeText: decodeText,
+    isCsvName: isCsvName,
+    toText: toText,
+    isoDate: isoDate,
+    isDateObj: isDateObj,
+    isBlank: isBlank,
+    maxWidth: maxWidth,
+    safeSheetName: safeSheetName,
+    safeFileName: safeFileName,
+    zipStore: zipStore,
+    crc32: crc32,
+    mergeSheets: mergeSheets,
+    splitRows: splitRows,
+    groupsToFiles: groupsToFiles,
+    groupsToWorkbook: groupsToWorkbook,
+    sheetToCsv: sheetToCsv,
+    csvCell: csvCell,
+    rowsToObjects: rowsToObjects,
+    csvToWorkbook: csvToWorkbook,
+    compareRows: compareRows,
+    compareToWorkbook: compareToWorkbook
+  };
+
+  root.XT = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — واجهة الاستخدام */
+(function () {
+  'use strict';
+
+  var XLSX = window.XLSX, XT = window.XT, Cleaner = window.Cleaner;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function humanSize(b) {
+    if (b < 1024) return b + ' بايت';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(0) + ' كيلوبايت';
+    return (b / (1024 * 1024)).toFixed(1) + ' ميجابايت';
+  }
+
+  function showErr(id, msg) {
+    var box = $(id);
+    if (!box) return;
+    if (!msg) { box.style.display = 'none'; box.textContent = ''; return; }
+    box.textContent = msg;
+    box.style.display = 'block';
+  }
+
+  function busy(id, on) { var b = $(id); if (b) b.style.display = on ? 'block' : 'none'; }
+
+  function segMark(name) {
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="' + name + '"]'), function (r) {
+      r.parentElement.classList.toggle('sel', r.checked);
+    });
+  }
+
+  function segInit() {
+    ['mg-mode', 'cv-to', 'sp-out'].forEach(function (n) {
+      Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function (r) {
+        r.addEventListener('change', function () { segMark(n); });
+      });
+      segMark(n);
+    });
+  }
+
+  function download(name, data, type) {
+    var blob = data instanceof Blob ? data : new Blob([data], { type: type || 'application/octet-stream' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function stats(containerId, items) {
+    var box = $(containerId);
+    box.innerHTML = items.map(function (it) {
+      return '<div class="stat' + (it.good ? ' good' : '') + '"><b>' + esc(it.value) + '</b><span>' + esc(it.label) + '</span></div>';
+    }).join('');
+  }
+
+  function previewTable(rows, maxRows, maxCols) {
+    maxRows = maxRows || 8; maxCols = maxCols || 8;
+    if (!rows || !rows.length) return '<p class="sub" style="margin:10px">مفيش بيانات.</p>';
+    var width = Math.min(XT.maxWidth(rows), maxCols);
+    var html = '<table><thead><tr><th style="color:#98a4a0">#</th>';
+    for (var c = 0; c < width; c++) html += '<th>' + esc(XT.toText(rows[0][c]) || ('عمود ' + (c + 1))) + '</th>';
+    html += '</tr></thead><tbody>';
+    for (var r = 1; r < Math.min(rows.length, maxRows + 1); r++) {
+      html += '<tr><td style="color:#98a4a0">' + r + '</td>';
+      for (var c2 = 0; c2 < width; c2++) html += '<td>' + esc(XT.toText(rows[r][c2])) + '</td>';
+      html += '</tr>';
+    }
+    html += '</tbody></table>';
+    return html;
+  }
+
+  function tableFromAoA(rows, cls) {
+    if (!rows || !rows.length) return '';
+    var html = '<div class="tblwrap"><table class="' + (cls || '') + '"><tbody>';
+    rows.forEach(function (r, i) {
+      html += '<tr>' + r.map(function (v) { return (i === 0 ? '<th>' : '<td>') + esc(XT.toText(v)) + (i === 0 ? '</th>' : '</td>'); }).join('') + '</tr>';
+    });
+    return html + '</tbody></table></div>';
+  }
+
+  /* ---------- قراءة الملفات ---------- */
+
+  function parseFile(file) {
+    return file.arrayBuffer().then(function (buf) {
+      var wb = XT.readWorkbook(buf, file.name);
+      if (!wb || !wb.SheetNames.length) throw new Error('empty');
+      var sheets = wb.SheetNames.map(function (nm) {
+        return { name: nm, rows: XT.gridFromSheet(wb.Sheets[nm]) };
+      });
+      return { file: file, name: file.name, size: file.size, wb: wb, sheets: sheets };
+    });
+  }
+
+  function readFiles(fileList, onEach, onDone) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var ok = [], failed = [];
+    var i = 0;
+    function next() {
+      if (i >= files.length) { if (onDone) onDone(ok, failed); return; }
+      var f = files[i++];
+      parseFile(f).then(function (parsed) { ok.push(parsed); next(); })
+        .catch(function () { failed.push(f.name); next(); });
+    }
+    next();
+  }
+
+  /* ---------- المسارات ---------- */
+
+  var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare'];
+
+  function route() {
+    var h = (location.hash || '').replace(/^#\/?/, '').replace(/\/$/, '');
+    if (ROUTES.indexOf(h) < 0) h = '';
+    ROUTES.concat(['']).forEach(function (r) {
+      var v = $('view-' + (r || 'home'));
+      if (v) v.hidden = (r !== h);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
+      var r = a.getAttribute('data-route');
+      if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function bindDrop(zoneId, inputId, onFiles) {
+    var zone = $(zoneId), input = $(inputId);
+    if (!zone || !input) return;
+    zone.addEventListener('click', function () { input.click(); });
+    zone.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); });
+    });
+    zone.addEventListener('drop', function (e) {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) onFiles(e.dataTransfer.files);
+    });
+    input.addEventListener('change', function () {
+      if (input.files && input.files.length) onFiles(input.files);
+      input.value = '';
+    });
+  }
+
+  /* ================= 1. تنضيف ================= */
+
+  var cleanState = { name: '', sheets: [], results: null };
+
+  function cleanOptions() {
+    return {
+      headerRow: $('cl-o-headerRow').checked,
+      unifyHeaders: $('cl-o-unifyHeaders').checked,
+      trimSpaces: $('cl-o-trimSpaces').checked,
+      normalizeDates: $('cl-o-normalizeDates').checked,
+      dateFormat: $('cl-o-dateFormat').value,
+      numbersAsText: $('cl-o-numbersAsText').checked,
+      removeEmptyRows: $('cl-o-removeEmptyRows').checked,
+      removeDuplicates: $('cl-o-removeDuplicates').checked
+    };
+  }
+
+  function cleanRun() {
+    if (!cleanState.sheets.length) return;
+    var opts = cleanOptions();
+    cleanState.results = cleanState.sheets.map(function (s) {
+      return Cleaner.cleanSheet(s.name, s.rows, opts);
+    });
+    cleanRender(opts);
+  }
+
+  function cleanRender(opts) {
+    var res = cleanState.results;
+    var totalIn = 0, totalOut = 0, used = res.filter(function (r) { return !r.empty; });
+    res.forEach(function (r) { totalIn += r.rowsIn; totalOut += r.rowsOut; });
+
+    $('cl-resSub').textContent = cleanState.name + ' — ' + used.length + ' شيت فيها بيانات من ' + res.length + '.';
+    stats('cl-stats', [
+      { value: totalIn, label: 'صف قبل التنضيف' },
+      { value: totalOut, label: 'صف بعد التنضيف', good: true },
+      { value: Math.max(0, totalIn - totalOut), label: 'صف اتشال' },
+      { value: used.reduce(function (a, r) { return a + r.cols; }, 0), label: 'عمود' }
+    ]);
+
+    var html = '';
+    res.forEach(function (r) {
+      if (r.empty) { html += '<div class="sheetblock"><h3>' + esc(r.name) + '</h3><p class="sub" style="margin:0">شيت فاضي، اتساب زي ما هو.</p></div>'; return; }
+      html += '<div class="sheetblock"><h3>' + esc(r.name) + ' <span class="hint" style="font-weight:400;color:#5c6b66">— ' + r.rowsIn + ' صف دخل، ' + r.rowsOut + ' صف خرج</span></h3><ul class="steps">';
+      r.steps.forEach(function (s) {
+        var on = s.count > 0;
+        html += '<li><span class="mark ' + (on ? 'on' : 'off') + '">' + (on ? '✓' : '–') + '</span><div><div class="t">' + esc(s.label) + '</div><div class="d">' +
+          (on ? esc(s.count + ' ' + s.unit) : 'مفيش حاجة محتاجة تعديل') +
+          (s.note ? ' — ' + esc(s.note) : '') + '</div>';
+        if (s.items && s.items.length) {
+          html += '<div class="d" style="margin-top:4px">' + s.items.slice(0, 4).map(function (it) {
+            if (it.before !== undefined) return '<code>' + esc(it.before) + '</code> → <code>' + esc(it.after) + '</code>';
+            return '<code>' + esc(it.col + ': ' + it.before) + '</code> → <code>' + esc(it.after) + '</code>';
+          }).join(' · ') + (s.more ? ' و' + s.more + ' غيرها' : '') + '</div>';
+        }
+        html += '</div></li>';
+      });
+      html += '</ul></div>';
+    });
+    $('cl-steps').innerHTML = html;
+
+    var first = used[0];
+    if (first) {
+      var rows = opts.headerRow ? [first.headers].concat(first.rows) : first.rows;
+      $('cl-previewSub').textContent = 'من شيت «' + first.name + '» — أول ' + Math.min(8, first.rows.length) + ' صف.';
+      $('cl-preview').innerHTML = previewTable(rows, 8, 8);
+    } else {
+      $('cl-preview').innerHTML = '<p class="sub" style="margin:10px">كل الشيتات فاضية.</p>';
+    }
+    $('cl-results').hidden = false;
+  }
+
+  function cleanWorkbookOut() {
+    var opts = cleanOptions();
+    var sheets = cleanState.results.filter(function (r) { return !r.empty; }).map(function (r) {
+      return { name: r.name, rows: opts.headerRow ? [r.headers].concat(r.rows) : r.rows };
+    });
+    if (!sheets.length) sheets = [{ name: 'ناتج', rows: [['مفيش بيانات']] }];
+    return XT.wbFromSheets(sheets);
+  }
+
+  function initClean() {
+    bindDrop('cl-drop', 'cl-file', function (files) {
+      showErr('cl-error', '');
+      readFiles(files.slice(0, 1), null, function (ok, failed) {
+        if (!ok.length) { showErr('cl-error', 'مش قادرين نقرا الملف ده. جرّب تحفظه من جديد بصيغة xlsx أو CSV.'); return; }
+        var p = ok[0];
+        cleanState = { name: p.name, sheets: p.sheets, results: null };
+        var rows = p.sheets.reduce(function (a, s) { return a + s.rows.length; }, 0);
+        $('cl-fname').textContent = p.name;
+        $('cl-fmeta').textContent = humanSize(p.size) + ' · ' + p.sheets.length + ' شيت · ' + rows + ' صف';
+        $('cl-drop').hidden = true;
+        $('cl-filebox').style.display = 'flex';
+        $('cl-options').hidden = false;
+        cleanRun();
+      });
+    });
+    ['cl-o-headerRow', 'cl-o-unifyHeaders', 'cl-o-trimSpaces', 'cl-o-normalizeDates', 'cl-o-dateFormat',
+      'cl-o-numbersAsText', 'cl-o-removeEmptyRows', 'cl-o-removeDuplicates'].forEach(function (id) {
+      var n = $(id);
+      n.addEventListener('change', cleanRun);
+    });
+    $('cl-reset').addEventListener('click', function () {
+      cleanState = { name: '', sheets: [], results: null };
+      $('cl-drop').hidden = false;
+      $('cl-filebox').style.display = 'none';
+      $('cl-options').hidden = true;
+      $('cl-results').hidden = true;
+    });
+    $('cl-dl-xlsx').addEventListener('click', function () {
+      if (!cleanState.results) return;
+      var buf = XT.writeWorkbook(cleanWorkbookOut());
+      download(XT.safeFileName(cleanState.name.replace(/\.[^.]+$/, '')) + ' - نضيف.xlsx', new Uint8Array(buf), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+    $('cl-dl-csv').addEventListener('click', function () {
+      if (!cleanState.results) return;
+      var opts = cleanOptions();
+      var used = cleanState.results.filter(function (r) { return !r.empty; });
+      var enc = new TextEncoder();
+      var files = used.map(function (r) {
+        var rows = opts.headerRow ? [r.headers].concat(r.rows) : r.rows;
+        return { name: XT.safeFileName(r.name) + '.csv', data: enc.encode('\uFEFF' + XT.sheetToCsv(rows)) };
+      });
+      var base = XT.safeFileName(cleanState.name.replace(/\.[^.]+$/, ''));
+      if (files.length === 1) download(files[0].name, new Blob([files[0].data], { type: 'text/csv;charset=utf-8' }));
+      else download(base + ' - CSV.zip', new Blob([XT.zipStore(files)], { type: 'application/zip' }));
+    });
+  }
+
+  /* ================= 2. دمج ================= */
+
+  var mergeState = { files: [], out: null };
+
+  function mergeMode() {
+    var r = document.querySelector('input[name="mg-mode"]:checked');
+    return r ? r.value : 'sheets';
+  }
+
+  function mergeRenderList() {
+    var list = $('mg-list');
+    if (!mergeState.files.length) { list.innerHTML = ''; $('mg-options').hidden = true; return; }
+    list.innerHTML = mergeState.files.map(function (item, i) {
+      var sheets = item.sheets.map(function (s, j) {
+        return '<label><input type="checkbox" data-file="' + i + '" data-sheet="' + j + '"' + (s.checked ? ' checked' : '') + '>' +
+          esc(s.name) + ' <span style="color:#5c6b66">(' + Math.max(0, s.rows.length - 1) + ' صف)</span></label>';
+      }).join('');
+      return '<li><div class="frow"><div><div class="fname">' + esc(item.name) + '</div>' +
+        '<div class="fmeta">' + humanSize(item.size) + ' · ' + item.sheets.length + ' شيت</div></div>' +
+        '<button class="rm" type="button" data-remove="' + i + '">شيل الملف</button></div>' +
+        '<div class="sheets">' + sheets + '</div></li>';
+    }).join('');
+    $('mg-options').hidden = false;
+    updateMergeWhy();
+  }
+
+  function updateMergeWhy() {
+    $('mg-modeWhy').textContent = mergeMode() === 'sheets'
+      ? 'كل شيت مختار هيبقى شيت لوحده في الملف الناتج.'
+      : 'كل الصفوف هتتجمع في شيت واحد، والأعمدة بتتطابق بالاسم — عمود جديد يتضاف في الآخر.';
+  }
+
+  function initMerge() {
+    bindDrop('mg-drop', 'mg-file', function (files) {
+      showErr('mg-error', '');
+      readFiles(files, null, function (ok, failed) {
+        ok.forEach(function (p) {
+          mergeState.files.push({
+            name: p.name, size: p.size, wb: p.wb,
+            sheets: p.sheets.map(function (s) { return { name: s.name, rows: s.rows, checked: true }; })
+          });
+        });
+        if (failed.length) showErr('mg-error', 'مش قادرين نقرا: ' + failed.join('، '));
+        mergeRenderList();
+      });
+    });
+    $('mg-list').addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.type === 'checkbox') mergeState.files[+t.getAttribute('data-file')].sheets[+t.getAttribute('data-sheet')].checked = t.checked;
+    });
+    $('mg-list').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-remove]');
+      if (!b) return;
+      mergeState.files.splice(+b.getAttribute('data-remove'), 1);
+      mergeState.out = null;
+      $('mg-results').hidden = true;
+      mergeRenderList();
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="mg-mode"]'), function (r) {
+      r.addEventListener('change', function () { segMark(r.name); updateMergeWhy(); });
+    });
+    $('mg-run').addEventListener('click', function () {
+      showErr('mg-error2', '');
+      var inputs = mergeState.files.map(function (f) {
+        return { fileName: f.name, sheets: f.sheets.filter(function (s) { return s.checked; }) };
+      }).filter(function (f) { return f.sheets.length; });
+      if (inputs.length < 1 || inputs.reduce(function (a, f) { return a + f.sheets.length; }, 0) < 1) {
+        showErr('mg-error2', 'اختار شيت واحد على الأقل من ملف واحد على الأقل.');
+        return;
+      }
+      busy('mg-busy', true);
+      setTimeout(function () {
+        try {
+          var out = XT.mergeSheets(inputs, {
+            mode: mergeMode(),
+            headerRow: $('mg-headerRow').checked,
+            addSource: $('mg-addSource').checked
+          });
+          mergeState.out = out;
+          mergeRenderResult(out);
+        } catch (err) {
+          showErr('mg-error2', 'حصلت مشكلة في الدمج: ' + err.message);
+        }
+        busy('mg-busy', false);
+      }, 20);
+    });
+    $('mg-dl').addEventListener('click', function () {
+      if (!mergeState.out) return;
+      var buf = XT.writeWorkbook(mergeState.out.wb);
+      download('ملف مدموج.xlsx', new Uint8Array(buf), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+  }
+
+  function mergeRenderResult(out) {
+    var r = out.report;
+    $('mg-resSub').textContent = r.mode === 'sheets'
+      ? 'الناتج فيه ' + out.wb.SheetNames.length + ' شيت.'
+      : 'كل الصفوف في شيت واحد باسم «مدموج».';
+    stats('mg-stats', [
+      { value: r.sheets.length, label: 'شيت دخل' },
+      { value: out.wb.SheetNames.length, label: 'شيت في الناتج' },
+      { value: r.totalRows, label: 'صف بيانات', good: true },
+      { value: mergeState.files.length, label: 'ملف' }
+    ]);
+    var rows = [['الشيت', 'الملف', 'صفوف دخلت']].concat(r.sheets.map(function (s) { return [s.sheet, s.file, s.rowsIn]; }));
+    $('mg-sheetsTable').innerHTML = tableFromAoA(rows);
+    var wbFirst = XT.gridFromSheet(out.wb.Sheets[out.wb.SheetNames[0]]);
+    $('mg-preview').innerHTML = previewTable(wbFirst, 8, 8);
+    $('mg-results').hidden = false;
+  }
+
+  /* ================= 3. تقسيم ================= */
+
+  var splitState = { name: '', sheets: [], out: null };
+
+  function splitSheet() {
+    var idx = +$('sp-sheet').value || 0;
+    return splitState.sheets[idx];
+  }
+
+  function splitFillColumns() {
+    var s = splitSheet();
+    var sel = $('sp-col');
+    sel.innerHTML = '';
+    if (!s) return;
+    var header = s.rows[0] || [];
+    var width = XT.maxWidth(s.rows);
+    for (var i = 0; i < width; i++) {
+      var name = XT.toText(header[i]).trim() || ('عمود ' + (i + 1));
+      var opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = name;
+      sel.appendChild(opt);
+    }
+  }
+
+  function initSplit() {
+    bindDrop('sp-drop', 'sp-file', function (files) {
+      showErr('sp-error', '');
+      readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { showErr('sp-error', 'مش قادرين نقرا الملف ده.'); return; }
+        var p = ok[0];
+        splitState = { name: p.name, sheets: p.sheets, out: null };
+        var rows = p.sheets.reduce(function (a, s) { return a + s.rows.length; }, 0);
+        $('sp-fname').textContent = p.name;
+        $('sp-fmeta').textContent = humanSize(p.size) + ' · ' + p.sheets.length + ' شيت · ' + rows + ' صف';
+        $('sp-drop').hidden = true;
+        $('sp-filebox').style.display = 'flex';
+        var sel = $('sp-sheet');
+        sel.innerHTML = p.sheets.map(function (s, i) { return '<option value="' + i + '">' + esc(s.name) + ' (' + s.rows.length + ' صف)</option>'; }).join('');
+        $('sp-options').hidden = false;
+        splitFillColumns();
+      });
+    });
+    $('sp-sheet').addEventListener('change', splitFillColumns);
+    $('sp-reset').addEventListener('click', function () {
+      splitState = { name: '', sheets: [], out: null };
+      $('sp-drop').hidden = false;
+      $('sp-filebox').style.display = 'none';
+      $('sp-options').hidden = true;
+      $('sp-results').hidden = true;
+    });
+    $('sp-run').addEventListener('click', function () {
+      showErr('sp-error2', '');
+      var s = splitSheet();
+      if (!s) return;
+      var col = +$('sp-col').value || 0;
+      busy('sp-busy', true);
+      setTimeout(function () {
+        try {
+          var res = XT.splitRows(s.rows, col, { headerRow: $('sp-headerRow').checked });
+          if (!res.groups.length) { showErr('sp-error2', 'مفيش صفوف في الشيت ده.'); busy('sp-busy', false); return; }
+          if (res.groups.length > 300) { showErr('sp-error2', 'العمود ده فيه ' + res.groups.length + ' قيمة مختلفة — أكتر من 300. اختار عمود تاني.'); busy('sp-busy', false); return; }
+          var base = XT.safeFileName(splitState.name.replace(/\.[^.]+$/, ''));
+          var kind = document.querySelector('input[name="sp-out"]:checked').value;
+          if (kind === 'zip') {
+            var files = XT.groupsToFiles(res.groups, res.header, base);
+            splitState.out = { blob: new Blob([XT.zipStore(files)], { type: 'application/zip' }), name: base + ' - مقسم.zip', count: files.length };
+          } else {
+            var wb = XT.groupsToWorkbook(res.groups, res.header);
+            splitState.out = { blob: new Blob([new Uint8Array(XT.writeWorkbook(wb))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name: base + ' - مقسم.xlsx', count: wb.SheetNames.length };
+          }
+          $('sp-resSub').textContent = 'اتقسم حسب عمود «' + ($('sp-col').selectedOptions[0] || {}).textContent + '».';
+          stats('sp-stats', [
+            { value: res.groups.length, label: 'مجموعة', good: true },
+            { value: res.total, label: 'صف' },
+            { value: kind === 'zip' ? 'ZIP' : 'Excel', label: 'شكل الناتج' }
+          ]);
+          var rows = [['القيمة', 'عدد الصفوف']].concat(res.groups.map(function (g) { return [g.key, g.rows.length]; }));
+          $('sp-groups').innerHTML = tableFromAoA(rows);
+          $('sp-results').hidden = false;
+        } catch (err) {
+          showErr('sp-error2', 'حصلت مشكلة: ' + err.message);
+        }
+        busy('sp-busy', false);
+      }, 20);
+    });
+    $('sp-dl').addEventListener('click', function () {
+      if (!splitState.out) return;
+      download(splitState.out.name, splitState.out.blob);
+    });
+  }
+
+  /* ================= 4. تحويل ================= */
+
+  var convertState = { files: [], out: null, kind: 'excel' };
+
+  function convertTarget() {
+    var r = document.querySelector('input[name="cv-to"]:checked');
+    return r ? r.value : 'csv';
+  }
+
+  function convertRenderList() {
+    var list = $('cv-list');
+    list.innerHTML = convertState.files.map(function (p, i) {
+      return '<li><div class="frow"><div><div class="fname">' + esc(p.name) + '</div>' +
+        '<div class="fmeta">' + humanSize(p.size) + ' · ' + p.sheets.length + ' شيت · ' +
+        p.sheets.reduce(function (a, s) { return a + Math.max(0, s.rows.length - 1); }, 0) + ' صف</div></div>' +
+        '<button class="rm" type="button" data-remove="' + i + '">شيل</button></div></li>';
+    }).join('');
+
+    var allCsv = convertState.files.every(function (p) { return XT.isCsvName(p.name); });
+    convertState.kind = allCsv ? 'csv' : 'excel';
+    var radios = document.querySelectorAll('input[name="cv-to"]');
+    var preferred = allCsv ? 'xlsx' : 'csv';
+    var current = document.querySelector('input[name="cv-to"]:checked');
+    Array.prototype.forEach.call(radios, function (r) {
+      var disabled = allCsv ? r.value !== 'xlsx' : r.value === 'xlsx';
+      r.disabled = disabled;
+      r.parentElement.style.opacity = disabled ? '.45' : '1';
+    });
+    if (!current || current.disabled) document.querySelector('input[name="cv-to"][value="' + preferred + '"]').checked = true;
+    $('cv-sheetField').hidden = allCsv;
+    var sel = $('cv-sheet');
+    var first = convertState.files[0];
+    if (first && !allCsv) {
+      sel.innerHTML = first.sheets.map(function (s, i) { return '<option value="' + i + '">' + esc(s.name) + ' (' + s.rows.length + ' صف)</option>'; }).join('') +
+        '<option value="all">كل الشيتات (ZIP)</option>';
+    } else if (first) {
+      sel.innerHTML = '<option value="all">كل الملفات في ملف واحد</option>';
+    }
+    $('cv-options').hidden = false;
+    convertWhy();
+  }
+
+  function convertWhy() {
+    var t = convertTarget();
+    var n = convertState.files.length;
+    var msg = {
+      csv: n > 1 ? 'كل ملف هيتحول لملف CSV، والناتج هينزل ZIP.' : 'الشيت المختار هينزل ملف CSV بترميز UTF-8 يفتح عربي صح في Excel.',
+      json: 'كل صف هيبقى كائن JSON بمفاتيح من عناوين الأعمدة.',
+      xlsx: n > 1 ? 'كل ملف CSV هيبقى شيت في ملف Excel واحد.' : 'ملف CSV هيبقى ملف Excel.'
+    }[t];
+    $('cv-why').textContent = msg || '';
+  }
+
+  function initConvert() {
+    bindDrop('cv-drop', 'cv-file', function (files) {
+      showErr('cv-error', '');
+      readFiles(files, null, function (ok, failed) {
+        ok.forEach(function (p) { convertState.files.push(p); });
+        if (failed.length) showErr('cv-error', 'مش قادرين نقرا: ' + failed.join('، '));
+        convertRenderList();
+      });
+    });
+    $('cv-list').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-remove]');
+      if (!b) return;
+      convertState.files.splice(+b.getAttribute('data-remove'), 1);
+      $('cv-results').hidden = true;
+      if (!convertState.files.length) { $('cv-options').hidden = true; $('cv-list').innerHTML = ''; return; }
+      convertRenderList();
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="cv-to"]'), function (r) {
+      r.addEventListener('change', function () { segMark(r.name); convertWhy(); });
+    });
+    $('cv-run').addEventListener('click', function () {
+      showErr('cv-error2', '');
+      busy('cv-busy', true);
+      setTimeout(function () {
+        try { convertRun(); } catch (err) { showErr('cv-error2', 'حصلت مشكلة: ' + err.message); }
+        busy('cv-busy', false);
+      }, 20);
+    });
+    $('cv-dl').addEventListener('click', function () {
+      if (!convertState.out) return;
+      download(convertState.out.name, convertState.out.blob);
+    });
+  }
+
+  function convertRun() {
+    var target = convertTarget();
+    var files = convertState.files;
+    if (!files.length) { showErr('cv-error2', 'اختار ملف الأول.'); return; }
+    var enc = new TextEncoder();
+    var headerRow = $('cv-headerRow').checked;
+    var sel = $('cv-sheet').value;
+    var outFiles = [];
+    var previewRows = null, firstSheetName = '';
+
+    if (target === 'csv') {
+      files.forEach(function (p) {
+        var sheets = (sel === 'all' || files.length > 1) ? p.sheets : [p.sheets[+sel]];
+        sheets.forEach(function (s) {
+          if (!previewRows) { previewRows = s.rows; firstSheetName = s.name; }
+          outFiles.push({
+            name: XT.safeFileName(p.name.replace(/\.[^.]+$/, '')) + (sheets.length > 1 || files.length > 1 ? ' - ' + XT.safeFileName(s.name) : '') + '.csv',
+            data: enc.encode('\uFEFF' + XT.sheetToCsv(s.rows))
+          });
+        });
+      });
+      if (outFiles.length === 1) {
+        convertState.out = { name: outFiles[0].name, blob: new Blob([outFiles[0].data], { type: 'text/csv;charset=utf-8' }) };
+      } else {
+        convertState.out = { name: 'تحويل CSV.zip', blob: new Blob([XT.zipStore(outFiles)], { type: 'application/zip' }) };
+      }
+      $('cv-resSub').textContent = outFiles.length === 1 ? 'ملف CSV واحد جاهز.' : outFiles.length + ' ملف CSV في ZIP.';
+    } else if (target === 'json') {
+      var single = files.length === 1 && sel !== 'all' && files[0].sheets.length === 1;
+      var obj;
+      if (single) {
+        previewRows = files[0].sheets[0].rows;
+        obj = XT.rowsToObjects(previewRows, headerRow);
+      } else {
+        obj = {};
+        files.forEach(function (p) {
+          p.sheets.forEach(function (s) {
+            if (!previewRows) previewRows = s.rows;
+            var key = files.length > 1 ? p.name + ' / ' + s.name : s.name;
+            obj[key] = XT.rowsToObjects(s.rows, headerRow);
+          });
+        });
+      }
+      var text = JSON.stringify(obj, null, 2);
+      convertState.out = { name: 'تحويل JSON.json', blob: new Blob([text], { type: 'application/json;charset=utf-8' }) };
+      var count = Array.isArray(obj) ? obj.length : Object.keys(obj).reduce(function (a, k) { return a + obj[k].length; }, 0);
+      $('cv-resSub').textContent = count + ' صف اتحول لـ JSON.';
+    } else {
+      var sheets2 = files.map(function (p) {
+        if (!previewRows) previewRows = p.sheets[0].rows;
+        return { name: XT.safeFileName(p.name.replace(/\.[^.]+$/, '')), rows: p.sheets[0].rows };
+      });
+      var wb = XT.wbFromSheets(sheets2);
+      convertState.out = {
+        name: 'تحويل Excel.xlsx',
+        blob: new Blob([new Uint8Array(XT.writeWorkbook(wb))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+      };
+      $('cv-resSub').textContent = sheets2.length + ' شيت في ملف Excel واحد.';
+    }
+
+    stats('cv-stats', [
+      { value: files.length, label: 'ملف دخل' },
+      { value: files.reduce(function (a, p) { return a + p.sheets.length; }, 0), label: 'شيت' },
+      { value: convertState.out.name.split('.').pop().toUpperCase(), label: 'صيغة الناتج', good: true }
+    ]);
+    $('cv-preview').innerHTML = previewTable(previewRows || [], 8, 8);
+    $('cv-results').hidden = false;
+  }
+
+  /* ================= 5. مقارنة ================= */
+
+  var compareState = { a: null, b: null, result: null };
+
+  function compareFillSheets(which) {
+    var p = which === 'a' ? compareState.a : compareState.b;
+    var sel = $(which === 'a' ? 'cp-sheet-a' : 'cp-sheet-b');
+    if (!p) return;
+    sel.innerHTML = p.sheets.map(function (s, i) {
+      return '<option value="' + i + '">' + esc(s.name) + ' (' + s.rows.length + ' صف)</option>';
+    }).join('');
+  }
+
+  function compareFillKeys() {
+    var sel = $('cp-key');
+    sel.innerHTML = '<option value="">— قارن بالترتيب —</option>';
+    if (!compareState.a) return;
+    var idx = +$('cp-sheet-a').value || 0;
+    var s = compareState.a.sheets[idx];
+    if (!s) return;
+    var width = XT.maxWidth(s.rows);
+    var header = s.rows[0] || [];
+    for (var i = 0; i < width; i++) {
+      var name = XT.toText(header[i]).trim() || ('عمود ' + (i + 1));
+      var o = document.createElement('option');
+      o.value = i;
+      o.textContent = name;
+      sel.appendChild(o);
+    }
+  }
+
+  function compareSlot(which, files) {
+    readFiles(files.slice(0, 1), null, function (ok) {
+      if (!ok.length) { showErr('cp-error', 'مش قادرين نقرا الملف ده.'); return; }
+      showErr('cp-error', '');
+      var p = ok[0];
+      if (which === 'a') compareState.a = p; else compareState.b = p;
+      $(which === 'a' ? 'cp-a-name' : 'cp-b-name').textContent = p.name;
+      $(which === 'a' ? 'cp-a-meta' : 'cp-b-meta').textContent = humanSize(p.size) + ' · ' + p.sheets.length + ' شيت';
+      $(which === 'a' ? 'cp-a-pick' : 'cp-b-pick').style.display = 'none';
+      $(which === 'a' ? 'cp-a-picked' : 'cp-b-picked').style.display = 'block';
+      compareFillSheets(which);
+      if (which === 'a') compareFillKeys();
+      $('cp-options').hidden = !(compareState.a && compareState.b);
+      $('cp-results').hidden = true;
+    });
+  }
+
+  function initCompare() {
+    bindDrop('cp-a-pick', 'cp-a-file', function (files) { compareSlot('a', files); });
+    bindDrop('cp-b-pick', 'cp-b-file', function (files) { compareSlot('b', files); });
+    ['a', 'b'].forEach(function (w) {
+      $(w === 'a' ? 'cp-a-reset' : 'cp-b-reset').addEventListener('click', function () {
+        if (w === 'a') compareState.a = null; else compareState.b = null;
+        $(w === 'a' ? 'cp-a-pick' : 'cp-b-pick').style.display = 'block';
+        $(w === 'a' ? 'cp-a-picked' : 'cp-b-picked').style.display = 'none';
+        $('cp-options').hidden = true;
+        $('cp-results').hidden = true;
+      });
+    });
+    $('cp-sheet-a').addEventListener('change', compareFillKeys);
+    $('cp-run').addEventListener('click', function () {
+      showErr('cp-error2', '');
+      if (!compareState.a || !compareState.b) { showErr('cp-error2', 'محتاجين الملفين الاتنين.'); return; }
+      try {
+        var ga = compareState.a.sheets[+$('cp-sheet-a').value || 0].rows;
+        var gb = compareState.b.sheets[+$('cp-sheet-b').value || 0].rows;
+        var keyVal = $('cp-key').value;
+        var res = XT.compareRows(ga, gb, {
+          keyIndex: keyVal === '' ? null : +keyVal,
+          headerRow: true,
+          ignoreSpaces: $('cp-ignoreSpaces').checked,
+          ignoreCase: $('cp-ignoreCase').checked
+        });
+        compareState.result = res;
+        compareRender(res, ga, gb);
+      } catch (err) {
+        showErr('cp-error2', 'حصلت مشكلة: ' + err.message);
+      }
+    });
+    $('cp-dl').addEventListener('click', function () {
+      if (!compareState.result) return;
+      var ga = compareState.a.sheets[+$('cp-sheet-a').value || 0].rows;
+      var gb = compareState.b.sheets[+$('cp-sheet-b').value || 0].rows;
+      var wb = XT.compareToWorkbook(compareState.result, ga[0] || [], gb[0] || []);
+      download('تقرير الفروق.xlsx', new Uint8Array(XT.writeWorkbook(wb)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+  }
+
+  function compareRender(res, ga, gb) {
+    $('cp-resSub').textContent = res.mode === 'key'
+      ? 'اتقابلوا على عمود «' + res.keyName + '» — ' + res.totalA + ' صف في الأول، ' + res.totalB + ' في التاني.'
+      : 'اتقابلوا بالترتيب — ' + res.totalA + ' صف في الأول، ' + res.totalB + ' في التاني.';
+
+    stats('cp-stats', [
+      { value: res.changed.length, label: 'صف اتغير' },
+      { value: res.added.length, label: 'صف اتضاف' },
+      { value: res.removed.length, label: 'صف اتشال' },
+      { value: res.same, label: 'صف زي ما هو', good: true }
+    ]);
+
+    var html = '';
+
+    if (res.changed.length) {
+      var rows = [['الصف / المفتاح', 'العمود', 'قبل', 'بعد']];
+      res.changed.slice(0, 60).forEach(function (c) {
+        var where = c.key !== undefined ? c.key : ('#' + c.index);
+        c.cells.forEach(function (cell) {
+          rows.push([where, cell.name, XT.toText(cell.before), XT.toText(cell.after)]);
+        });
+      });
+      html += '<h2 style="margin-top:18px">اللي اتغيّر <span class="hint">— خلية خلية</span></h2>' + tableFromAoA(rows);
+      if (res.changed.length > 60) html += '<p class="sub" style="margin-top:6px">بيتعرض أول 60 صف متغير. التقرير الكامل في ملف Excel.</p>';
+    }
+
+    function rowsTable(title, list, cls, header) {
+      if (!list.length) return '';
+      var width = res.columns;
+      var names = [];
+      for (var i = 0; i < width; i++) names.push(XT.toText(header[i]).trim() || ('عمود ' + (i + 1)));
+      var body = '<div class="tblwrap"><table><thead><tr>';
+      if (res.mode !== 'key') body += '<th>مكان الصف</th>';
+      names.forEach(function (n) { body += '<th>' + esc(n) + '</th>'; });
+      body += '</tr></thead><tbody>';
+      list.slice(0, 60).forEach(function (r) {
+        body += '<tr class="' + cls + '">';
+        if (res.mode !== 'key') body += '<td>#' + (r.index) + '</td>';
+        for (var i = 0; i < width; i++) body += '<td>' + esc(XT.toText(r.row[i])) + '</td>';
+        body += '</tr>';
+      });
+      return '<h2 style="margin-top:18px">' + esc(title) + ' <span class="hint">(' + list.length + ')</span></h2>' + body + '</tbody></table></div>';
+    }
+
+    html += rowsTable('صفوف اتضافت', res.added, 'added', ga[0] || gb[0] || []);
+    html += rowsTable('صفوف اتشالت', res.removed, 'removed', ga[0] || gb[0] || []);
+
+    if (!html) html = '<p class="sub" style="margin-top:14px">الملفين متطابقين — مفيش أي فرق.</p>';
+    $('cp-tables').innerHTML = html;
+
+    var note = '';
+    if (res.duplicateKeys) note = 'في ' + res.duplicateKeys + ' صف بمفتاح مكرر — اتقارن أول واحد بس من كل مفتاح.';
+    $('cp-note').textContent = note;
+    $('cp-note').hidden = !note;
+    $('cp-results').hidden = false;
+  }
+
+  /* ================= التشغيل ================= */
+
+  window.addEventListener('hashchange', route);
+  document.addEventListener('DOMContentLoaded', function () {
+    initClean();
+    initMerge();
+    initSplit();
+    initConvert();
+    initCompare();
+    segInit();
+    route();
+  });
+})();

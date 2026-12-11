@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أدوات إكسل — تنضيف ودمج وتقسيم وتحويل ومقارنة في المتصفح</title>
+<meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <h1><a href="#/" style="color:inherit;text-decoration:none">أدوات إكسل</a></h1>
+    <p>خمس أدوات للإكسل والـ CSV، كلها شغالة جوه متصفحك. مفيش رفع، مفيش تسجيل، مفيش تتبّع.</p>
+    <div class="badges">
+      <span class="badge">مفيش رفع لأي سيرفر</span>
+      <span class="badge">مفيش تسجيل</span>
+      <span class="badge">مفيش تتبّع</span>
+      <span class="badge">شغال على الموبايل</span>
+    </div>
+  </header>
+
+  <nav class="top" id="nav" aria-label="الأدوات">
+    <a href="#/" data-route="">الرئيسية</a>
+    <a href="#/clean" data-route="clean">تنضيف</a>
+    <a href="#/merge" data-route="merge">دمج</a>
+    <a href="#/split" data-route="split">تقسيم</a>
+    <a href="#/convert" data-route="convert">تحويل</a>
+    <a href="#/compare" data-route="compare">مقارنة</a>
+  </nav>
+
+  <main>
+  <!-- ================= الرئيسية ================= -->
+  <section class="view" id="view-home">
+    <p class="sub-title">القايمة الكاملة — ١٠ مجموعات و٤٣ أداة. الشغالة بتفتح على طول، واللي لسه «قريب» جاية بالترتيب. مفيش أداة بتختفي.</p>
+
+    <div class="group">
+      <h2 class="gh">1. تنظيف وتجهيز <span class="gcount">2 شغالة من 6</span></h2>
+      <div class="tools">
+        <a class="tool-card" href="#/clean"><div class="t">تنضيف شامل <span class="pill live">شغالة</span></div>
+          <div class="d">فراغات، تواريخ، صفوف فاضية، عناوين أعمدة، وأرقام مخزّنة كنص — بخطوات تختارها.</div></a>
+        <a class="tool-card" href="#/clean"><div class="t">حذف المكرر <span class="pill live">شغالة</span></div>
+          <div class="d">بيفتح التنضيف على خطوة واحدة بس: شيل الصفوف المكررة.</div></a>
+        <div class="tool-card soon"><div class="t">توحيد التواريخ <span class="pill">قريب</span></div>
+          <div class="d">كل التواريخ بصيغة واحدة، مهما كان شكلها الأصلي.</div></div>
+        <div class="tool-card soon"><div class="t">تقسيم عمود لأعمدة <span class="pill">قريب</span></div>
+          <div class="d">«أحمد علي» → اسم أول واسم أخير، بالفاصل اللي تختاره.</div></div>
+        <div class="tool-card soon"><div class="t">دمج أعمدة <span class="pill">قريب</span></div>
+          <div class="d">عمودين أو أكتر في عمود واحد بفاصل تختاره.</div></div>
+        <div class="tool-card soon"><div class="t">تصحيح أنواع البيانات <span class="pill">قريب</span></div>
+          <div class="d">أرقام وتواريخ مكتوبة كنص تتحوّل لنوعها الصح، مع حماية الأكواد.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">2. ملفات <span class="gcount">3 شغالة من 6</span></h2>
+      <div class="tools">
+        <a class="tool-card" href="#/merge"><div class="t">دمج ملفات <span class="pill live">شغالة</span></div>
+          <div class="d">أكتر من ملف في ملف واحد، مع اختيار الشيتات.</div></a>
+        <a class="tool-card" href="#/split"><div class="t">تقسيم ملف <span class="pill live">شغالة</span></div>
+          <div class="d">ملف واحد حسب عمود: ZIP فيه ملف لكل قيمة، أو شيت لكل قيمة.</div></a>
+        <a class="tool-card" href="#/convert"><div class="t">تحويل Excel / CSV / JSON <span class="pill live">شغالة</span></div>
+          <div class="d">Excel إلى CSV، CSV إلى Excel، وExcel إلى JSON.</div></a>
+        <div class="tool-card soon"><div class="t">دمج شيتات <span class="pill">قريب</span></div>
+          <div class="d">شيتات ملف واحد في شيت واحد، صفوف فوق بعض.</div></div>
+        <div class="tool-card soon"><div class="t">سحب شيت <span class="pill">قريب</span></div>
+          <div class="d">اطلع شيت واحد من ملف كبير في ملف لوحده.</div></div>
+        <div class="tool-card soon"><div class="t">Excel إلى PDF <span class="pill">قريب</span></div>
+          <div class="d">نسخة للطباعة أو PDF من الشيت، من غير رفع.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">3. مقارنة <span class="gcount">1 شغالة من 3</span></h2>
+      <div class="tools">
+        <a class="tool-card" href="#/compare"><div class="t">مقارنة ملفين <span class="pill live">شغالة</span></div>
+          <div class="d">إيه اللي اتضاف واتشال واتغيّر، خلية خلية، مع تقرير Excel.</div></a>
+        <div class="tool-card soon"><div class="t">مقارنة شيتين <span class="pill">قريب</span></div>
+          <div class="d">شيتين في نفس الملف، بنفس محرّك المقارنة.</div></div>
+        <div class="tool-card soon"><div class="t">تقرير الفروق <span class="pill">قريب</span></div>
+          <div class="d">تقرير مستقل بالفرق بس، جاهز للمشاركة.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">4. تحليل <span class="gcount">لسه — قريب</span></h2>
+      <div class="tools">
+        <div class="tool-card soon"><div class="t">جدول محوري <span class="pill">قريب</span></div>
+          <div class="d">صفوف وأعمدة وقيمة، ومجموع أو متوسط أو عدد.</div></div>
+        <div class="tool-card soon"><div class="t">تجميع حسب عمود <span class="pill">قريب</span></div>
+          <div class="d">إحصاءات لكل مجموعة في جدول واحد.</div></div>
+        <div class="tool-card soon"><div class="t">إحصاءات <span class="pill">قريب</span></div>
+          <div class="d">مجموع، متوسط، وسيط، أكبر وأصغر، عدد، وتكرار القيم.</div></div>
+        <div class="tool-card soon"><div class="t">تصفية وفرز <span class="pill">قريب</span></div>
+          <div class="d">فلترة الصفوف وترتيبها قبل أي تحليل.</div></div>
+        <div class="tool-card soon"><div class="t">بديل VLOOKUP <span class="pill">قريب</span></div>
+          <div class="d">هات قيمة من شيت تاني بالمفتاح، من غير معادلات.</div></div>
+        <div class="tool-card soon"><div class="t">عدّ التكرار <span class="pill">قريب</span></div>
+          <div class="d">كل قيمة ظهرت كام مرة، مرتبة.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">5. عرض <span class="gcount">لسه — قريب</span></h2>
+      <div class="tools">
+        <div class="tool-card soon"><div class="t">رسوم بيانية <span class="pill">قريب</span></div>
+          <div class="d">أعمدة أو خط من نتيجة التحليل، من غير أي مكتبة خارجية.</div></div>
+        <div class="tool-card soon"><div class="t">لوحة مؤشرات <span class="pill">قريب</span></div>
+          <div class="d">أرقام أساسية ورسوم في صفحة واحدة.</div></div>
+        <div class="tool-card soon"><div class="t">تنسيق شرطي <span class="pill">قريب</span></div>
+          <div class="d">لوّن الصفوف اللي تحقق شرط قبل التنزيل.</div></div>
+        <div class="tool-card soon"><div class="t">ملخص تلقائي <span class="pill">قريب</span></div>
+          <div class="d">ملخص مكتوب بالأرقام المهمة في الملف.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">6. نصوص عربية <span class="gcount">لسه — قريب</span></h2>
+      <div class="tools">
+        <div class="tool-card soon"><div class="t">تنظيف النص العربي <span class="pill">قريب</span></div>
+          <div class="d">مسافات مخفية، حروف متشابهة، ورموز غريبة في النص العربي.</div></div>
+        <div class="tool-card soon"><div class="t">توحيد الهمزات والتاء المربوطة <span class="pill">قريب</span></div>
+          <div class="d">أ/إ/آ → ا، وى/ي، وتاء مربوطة في آخر الكلمة.</div></div>
+        <div class="tool-card soon"><div class="t">تصحيح الترميز المشوّه <span class="pill">قريب</span></div>
+          <div class="d">نص طالع رموز غريبة (Ø£ØÙ…) يترجع عربي سليم.</div></div>
+        <div class="tool-card soon"><div class="t">فصل الاسم الأول والأخير <span class="pill">قريب</span></div>
+          <div class="d">عمود اسم كامل → أول ووسط وأخير.</div></div>
+        <div class="tool-card soon"><div class="t">إزالة التشكيل <span class="pill">قريب</span></div>
+          <div class="d">شيل الفتحات والضمات والشدّات من النص.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">7. صفوف وأعمدة <span class="gcount">لسه — قريب</span></h2>
+      <div class="tools">
+        <div class="tool-card soon"><div class="t">تحويل الصفوف لأعمدة <span class="pill">قريب</span></div>
+          <div class="d">جدول مقلوب: الصفوف تبقى أعمدة والعكس.</div></div>
+        <div class="tool-card soon"><div class="t">فك الجداول المتداخلة <span class="pill">قريب</span></div>
+          <div class="d">أعمدة شهور أو فروع → عمودين: البُعد والقيمة.</div></div>
+        <div class="tool-card soon"><div class="t">دمج خلايا <span class="pill">قريب</span></div>
+          <div class="d">دمج خلايا فاضية تحت بعض في قيمة واحدة، أو دمج نصوص.</div></div>
+        <div class="tool-card soon"><div class="t">تقسيم خلية لأكتر من صف <span class="pill">قريب</span></div>
+          <div class="d">خلية فيها أكتر من قيمة → صف لكل قيمة.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">8. صيغ ومعادلات <span class="gcount">لسه — قريب</span></h2>
+      <div class="tools">
+        <div class="tool-card soon"><div class="t">مولّد معادلات جاهزة <span class="pill">قريب</span></div>
+          <div class="d">VLOOKUP وSUMIF وINDEX-MATCH وغيرهم، بمجرد اختيار الأعمدة.</div></div>
+        <div class="tool-card soon"><div class="t">تحويل المعادلات لقيم <span class="pill">قريب</span></div>
+          <div class="d">نسخة من الملف بالنتايج بس، من غير معادلات.</div></div>
+        <div class="tool-card soon"><div class="t">شرح معادلة بالعربي <span class="pill">قريب</span></div>
+          <div class="d">تلزق معادلة، تطلع لك شرح كل جزء منها.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">9. أرقام <span class="gcount">لسه — قريب</span></h2>
+      <div class="tools">
+        <div class="tool-card soon"><div class="t">تقريب وتنسيق <span class="pill">قريب</span></div>
+          <div class="d">تقريب لعدد منازل، خانات آلاف، ونِسب مئوية.</div></div>
+        <div class="tool-card soon"><div class="t">حاسبة نسبة وتغيّر <span class="pill">قريب</span></div>
+          <div class="d">نسبة من الإجمالي، فرق النسبة، والتغيّر بين رقمين.</div></div>
+        <div class="tool-card soon"><div class="t">تحويل وحدات <span class="pill">قريب</span></div>
+          <div class="d">وحدات الطول والوزن والعملة بمعدل تحدده أنت.</div></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2 class="gh">10. بيانات تجريبية <span class="gcount">لسه — قريب</span></h2>
+      <div class="tools">
+        <div class="tool-card soon"><div class="t">توليد بيانات وهمية <span class="pill">قريب</span></div>
+          <div class="d">أسماء وأرقام وتواريخ عشوائية لملف تجريبي.</div></div>
+        <div class="tool-card soon"><div class="t">أرقام متسلسلة <span class="pill">قريب</span></div>
+          <div class="d">ترقيم صفوف، أو تواريخ متتابعة بخطوة تختارها.</div></div>
+        <div class="tool-card soon"><div class="t">نموذج إدخال جاهز <span class="pill">قريب</span></div>
+          <div class="d">ملف بقوائم منسدلة وتحقق من الإدخال.</div></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:22px">
+      <h2>ليه كل حاجة في المتصفح؟</h2>
+      <p class="sub" style="margin-bottom:0">ملفات الشغل فيها أسماء وعملاء وأرقام. الأدوات هنا بتقرا الملف جوه المتصفح وبس،
+      وما بتبعتش أي حاجة لأي سيرفر، ومفيش تسجيل ولا تحليلات. تقدر تقفل الإنترنت بعد ما الصفحة تفتح والأدوات تفضل شغالة.</p>
+    </div>
+  </section>
+
+  <!-- ================= تنضيف ================= -->
+  <section class="view" id="view-clean" hidden>
+    <div class="tool-head"><h1>تنضيف</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">نظّف ملف Excel أو CSV: فراغات، تواريخ، صفوف مكررة وفاضية، عناوين، وأرقام مخزّنة كنص.</p>
+
+    <section class="card">
+      <div id="cl-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel أو CSV">
+        <div class="big">اسحب الملف هنا</div>
+        <div class="small">أو دوس تختار ملف من جهازك — xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="cl-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="cl-filebox" class="filebox">
+        <div><div class="name" id="cl-fname"></div><div class="meta" id="cl-fmeta"></div></div>
+        <button class="btn ghost" id="cl-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="cl-error"></div>
+    </section>
+
+    <section class="card" id="cl-options" hidden>
+      <h2>خطوات التنضيف <span class="hint">— شيل علامة أي خطوة مش عايزها</span></h2>
+      <p class="sub">النتيجة بتتحدّث على طول أول ما تغيّر أي خطوة.</p>
+      <div class="opt"><input type="checkbox" id="cl-o-headerRow" checked>
+        <div><label for="cl-o-headerRow">الصف الأول عناوين أعمدة</label>
+        <span class="why">لو شيلت العلامة، كل الصفوف بتتعامل كبيانات والأعمدة بتتسمى «عمود 1، عمود 2…»</span></div></div>
+      <div class="opt"><input type="checkbox" id="cl-o-unifyHeaders" checked>
+        <div><label for="cl-o-unifyHeaders">توحيد عناوين الأعمدة</label>
+        <span class="why">تشيل الفراغات والأسطر من العنوان، وتسمّي الفاضي، وتفصل الأسماء المكررة</span></div></div>
+      <div class="opt"><input type="checkbox" id="cl-o-trimSpaces" checked>
+        <div><label for="cl-o-trimSpaces">حذف الفراغات الزايدة</label>
+        <span class="why">مسافة واحدة بين الكلمات، ومن غير فراغات في الأول والآخر</span></div></div>
+      <div class="opt"><input type="checkbox" id="cl-o-normalizeDates" checked>
+        <div><label for="cl-o-normalizeDates">توحيد شكل التواريخ</label>
+        <span class="why">التواريخ بكل أشكالها تتكتب بصيغة واحدة</span>
+        <div class="inline-opt"><span>الصيغة:</span>
+          <select id="cl-o-dateFormat">
+            <option value="iso">2024-01-05 (سنة-شهر-يوم)</option>
+            <option value="dmy">05/01/2024 (يوم/شهر/سنة)</option>
+          </select></div>
+        <div class="inline-opt">التاريخ الملتبس بيتقري يوم/شهر/سنة. لو فيه شهر أكبر من 12، الأداة بتعرف ترتيبه لوحدها.</div></div></div>
+      <div class="opt"><input type="checkbox" id="cl-o-numbersAsText" checked>
+        <div><label for="cl-o-numbersAsText">تبويب الأرقام المخزّنة كنص</label>
+        <span class="why">ما عدا اللي فيه بادئة صفر (زي أرقام الموبايل) أو أطول من 15 رقم</span></div></div>
+      <div class="opt"><input type="checkbox" id="cl-o-removeEmptyRows" checked>
+        <div><label for="cl-o-removeEmptyRows">حذف الصفوف الفاضية</label>
+        <span class="why">أي صف مفيهوش ولا قيمة بيتشال</span></div></div>
+      <div class="opt"><input type="checkbox" id="cl-o-removeDuplicates" checked>
+        <div><label for="cl-o-removeDuplicates">حذف الصفوف المكررة</label>
+        <span class="why">الصفوف المتطابقة بعد التنضيف بيتساب منها أول واحد بس</span></div></div>
+    </section>
+
+    <section class="card" id="cl-results" hidden>
+      <h2>الملف النضيف جاهز</h2>
+      <p class="sub" id="cl-resSub"></p>
+      <div class="stats" id="cl-stats"></div>
+      <div id="cl-steps"></div>
+      <h2 style="margin-top:18px">أول صفوف من الملف النضيف</h2>
+      <p class="sub" id="cl-previewSub"></p>
+      <div class="preview" id="cl-preview"></div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn" id="cl-dl-xlsx" type="button">تنزيل Excel (.xlsx)</button>
+        <button class="btn ghost" id="cl-dl-csv" type="button">تنزيل CSV</button>
+      </div>
+      <div class="note" id="cl-note" hidden></div>
+    </section>
+  </section>
+
+  <!-- ================= دمج ================= -->
+  <section class="view" id="view-merge" hidden>
+    <div class="tool-head"><h1>دمج ملفات</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">أكتر من ملف إكسل في ملف واحد. اختار الشيتات اللي عايزها من كل ملف.</p>
+
+    <section class="card">
+      <div id="mg-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملفات Excel">
+        <div class="big">اسحب الملفات هنا</div>
+        <div class="small">ملفين أو أكتر — xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملفات</span></div>
+      </div>
+      <input type="file" id="mg-file" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple>
+      <ul class="files" id="mg-list"></ul>
+      <div class="err" id="mg-error"></div>
+    </section>
+
+    <section class="card" id="mg-options" hidden>
+      <h2>طريقة الدمج</h2>
+      <div class="seg" role="radiogroup" aria-label="طريقة الدمج">
+        <label><input type="radio" name="mg-mode" value="sheets" checked> شيتات في ملف واحد</label>
+        <label><input type="radio" name="mg-mode" value="append"> صفوف فوق بعض في شيت واحد</label>
+      </div>
+      <p class="sub" id="mg-modeWhy" style="margin-top:8px">كل شيت مختار هيبقى شيت لوحده في الملف الناتج.</p>
+      <div class="opt"><input type="checkbox" id="mg-headerRow" checked>
+        <div><label for="mg-headerRow">الصف الأول في كل شيت عناوين أعمدة</label>
+        <span class="why">في وضع الصفوف فوق بعض، الأعمدة بتتطابق بالاسم مش بالترتيب</span></div></div>
+      <div class="opt"><input type="checkbox" id="mg-addSource" checked>
+        <div><label for="mg-addSource">أضف عمود باسم الملف والشيت</label>
+        <span class="why">مفيد تعرف كل صف جاي من فين بعد الدمج</span></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="mg-run" type="button">ادمج ونزّل</button></div>
+      <div class="busy" id="mg-busy">جاري الدمج…</div>
+      <div class="err" id="mg-error2"></div>
+    </section>
+
+    <section class="card" id="mg-results" hidden>
+      <h2>الملف المدموج جاهز</h2>
+      <p class="sub" id="mg-resSub"></p>
+      <div class="stats" id="mg-stats"></div>
+      <div id="mg-sheetsTable"></div>
+      <h2 style="margin-top:18px">أول صفوف من الناتج</h2>
+      <div class="preview" id="mg-preview"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="mg-dl" type="button">تنزيل Excel (.xlsx)</button></div>
+    </section>
+  </section>
+
+  <!-- ================= تقسيم ================= -->
+  <section class="view" id="view-split" hidden>
+    <div class="tool-head"><h1>تقسيم</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">ملف واحد يتقسم حسب عمود تختاره: ملف لكل قيمة، أو شيت لكل قيمة.</p>
+
+    <section class="card">
+      <div id="sp-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div>
+        <div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="sp-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="sp-filebox" class="filebox">
+        <div><div class="name" id="sp-fname"></div><div class="meta" id="sp-fmeta"></div></div>
+        <button class="btn ghost" id="sp-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="sp-error"></div>
+    </section>
+
+    <section class="card" id="sp-options" hidden>
+      <h2>إعدادات التقسيم</h2>
+      <div class="field"><label for="sp-sheet">الشيت</label>
+        <select id="sp-sheet"></select></div>
+      <div class="field"><label for="sp-col">العمود اللي هيتقسم عليه</label>
+        <select id="sp-col"></select>
+        <div class="why">كل قيمة مختلفة في العمود ده بتعمل مجموعة لوحدها. الخلايا الفاضية بتتجمع في مجموعة اسمها «(فاضي)».</div></div>
+      <div class="field"><label>شكل الناتج</label>
+        <div class="seg">
+          <label><input type="radio" name="sp-out" value="zip" checked> ملف ZIP فيه ملف لكل قيمة</label>
+          <label><input type="radio" name="sp-out" value="one"> ملف واحد فيه شيت لكل قيمة</label>
+        </div></div>
+      <div class="opt"><input type="checkbox" id="sp-headerRow" checked>
+        <div><label for="sp-headerRow">الصف الأول عناوين أعمدة</label>
+        <span class="why">العنوان بيتكرر في أول كل ملف أو شيت ناتج</span></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="sp-run" type="button">اقسم ونزّل</button></div>
+      <div class="busy" id="sp-busy">جاري التقسيم…</div>
+      <div class="err" id="sp-error2"></div>
+    </section>
+
+    <section class="card" id="sp-results" hidden>
+      <h2>التقسيم جاهز</h2>
+      <p class="sub" id="sp-resSub"></p>
+      <div class="stats" id="sp-stats"></div>
+      <div class="tblwrap" id="sp-groups"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="sp-dl" type="button">تنزيل الناتج</button></div>
+    </section>
+  </section>
+
+  <!-- ================= تحويل ================= -->
+  <section class="view" id="view-convert" hidden>
+    <div class="tool-head"><h1>تحويل</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">Excel إلى CSV، CSV إلى Excel، وExcel إلى JSON.</p>
+
+    <section class="card">
+      <div id="cv-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملفات">
+        <div class="big">اسحب الملفات هنا</div>
+        <div class="small">xlsx، xls، csv — وتقدر تختار أكتر من ملف</div>
+        <div><span class="btn">اختار ملفات</span></div>
+      </div>
+      <input type="file" id="cv-file" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple>
+      <ul class="files" id="cv-list"></ul>
+      <div class="err" id="cv-error"></div>
+    </section>
+
+    <section class="card" id="cv-options" hidden>
+      <h2>التحويل المطلوب</h2>
+      <div class="seg" role="radiogroup" aria-label="نوع التحويل">
+        <label><input type="radio" name="cv-to" value="csv"> Excel ← إلى CSV</label>
+        <label><input type="radio" name="cv-to" value="json"> Excel ← إلى JSON</label>
+        <label><input type="radio" name="cv-to" value="xlsx"> CSV ← إلى Excel</label>
+      </div>
+      <p class="sub" id="cv-why" style="margin-top:8px"></p>
+      <div class="field" id="cv-sheetField"><label for="cv-sheet">الشيت</label>
+        <select id="cv-sheet"></select>
+        <div class="why">لو اخترت «كل الشيتات»، الناتج هيبقى ملف ZIP فيه ملف لكل شيت.</div></div>
+      <div class="opt"><input type="checkbox" id="cv-headerRow" checked>
+        <div><label for="cv-headerRow">الصف الأول عناوين أعمدة</label>
+        <span class="why">في JSON، العناوين بتبقى أسماء الحقول</span></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="cv-run" type="button">حوّل ونزّل</button></div>
+      <div class="busy" id="cv-busy">جاري التحويل…</div>
+      <div class="err" id="cv-error2"></div>
+    </section>
+
+    <section class="card" id="cv-results" hidden>
+      <h2>التحويل جاهز</h2>
+      <p class="sub" id="cv-resSub"></p>
+      <div class="stats" id="cv-stats"></div>
+      <h2 style="margin-top:16px">أول الصفوف</h2>
+      <div class="preview" id="cv-preview"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="cv-dl" type="button">تنزيل</button></div>
+    </section>
+  </section>
+
+  <!-- ================= مقارنة ================= -->
+  <section class="view" id="view-compare" hidden>
+    <div class="tool-head"><h1>مقارنة ملفين</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">شوف إيه اللي اتضاف واتشال واتغيّر بين نسختين، خلية خلية.</p>
+
+    <section class="card">
+      <div class="two">
+        <div class="slot">
+          <h3>الملف الأول (النسخة القديمة)</h3>
+          <div class="pick" id="cp-a-pick" tabindex="0" role="button" aria-label="اختار الملف الأول">
+            <div>اختار ملف</div><div style="margin-top:8px"><span class="btn">اختار</span></div>
+          </div>
+          <div class="picked" id="cp-a-picked">
+            <div class="nm" id="cp-a-name"></div>
+            <div class="meta" id="cp-a-meta"></div>
+            <div style="margin-top:8px"><button class="x" id="cp-a-reset" type="button">ملف تاني</button></div>
+          </div>
+          <input type="file" id="cp-a-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+        </div>
+        <div class="slot">
+          <h3>الملف الثاني (النسخة الجديدة)</h3>
+          <div class="pick" id="cp-b-pick" tabindex="0" role="button" aria-label="اختار الملف الثاني">
+            <div>اختار ملف</div><div style="margin-top:8px"><span class="btn">اختار</span></div>
+          </div>
+          <div class="picked" id="cp-b-picked">
+            <div class="nm" id="cp-b-name"></div>
+            <div class="meta" id="cp-b-meta"></div>
+            <div style="margin-top:8px"><button class="x" id="cp-b-reset" type="button">ملف تاني</button></div>
+          </div>
+          <input type="file" id="cp-b-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+        </div>
+      </div>
+      <div class="err" id="cp-error"></div>
+    </section>
+
+    <section class="card" id="cp-options" hidden>
+      <h2>إعدادات المقارنة</h2>
+      <div class="two">
+        <div class="field"><label for="cp-sheet-a">شيت الملف الأول</label><select id="cp-sheet-a"></select></div>
+        <div class="field"><label for="cp-sheet-b">شيت الملف الثاني</label><select id="cp-sheet-b"></select></div>
+      </div>
+      <div class="field"><label for="cp-key">عمود المفتاح</label>
+        <select id="cp-key"></select>
+        <div class="why">لو فيه عمود بيعرّف كل صف (كود، رقم فاتورة، إيميل)، اختاره: الصفوف بتتقابل بالمفتاح مش بالترتيب.
+        لو مفيش، سيب «قارن بالترتيب» — الصف الأول في الملف الأول يتقابل مع الأول في التاني.</div></div>
+      <div class="opt"><input type="checkbox" id="cp-ignoreSpaces" checked>
+        <div><label for="cp-ignoreSpaces">تجاهل الفروق في الفراغات</label>
+        <span class="why">« أحمد » و«أحمد» يعتبروا نفس القيمة</span></div></div>
+      <div class="opt"><input type="checkbox" id="cp-ignoreCase" checked>
+        <div><label for="cp-ignoreCase">تجاهل فرق الحروف الكبيرة والصغيرة</label>
+        <span class="why">«Ahmed» و«ahmed» نفس القيمة</span></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="cp-run" type="button">قارن</button></div>
+      <div class="err" id="cp-error2"></div>
+    </section>
+
+    <section class="card" id="cp-results" hidden>
+      <h2>نتيجة المقارنة</h2>
+      <p class="sub" id="cp-resSub"></p>
+      <div class="stats" id="cp-stats"></div>
+      <div id="cp-tables"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="cp-dl" type="button">تنزيل تقرير الفروق (.xlsx)</button></div>
+      <div class="note" id="cp-note" hidden></div>
+    </section>
+  </section>
+  </main>
+
+  <footer>
+    الأدوات بتشتغل بالكامل جوه متصفحك. الملفات ما بتترفعش على أي سيرفر، ومفيش تسجيل ولا تتبّع.<br>
+    قراءة وكتابة ملفات Excel بمكتبة SheetJS Community Edition (رخصة Apache-2.0).
+  </footer>
+</div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
