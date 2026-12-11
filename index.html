@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div class="wrap">
@@ -34,6 +34,7 @@
     <a href="#/group" data-route="group">تجميع</a>
     <a href="#/stats" data-route="stats">إحصاءات</a>
     <a href="#/chart" data-route="chart">رسوم</a>
+    <a href="#/splitcol" data-route="splitcol">أعمدة</a>
   </nav>
 
   <main>
@@ -42,20 +43,20 @@
     <p class="sub-title">القايمة الكاملة — ١٠ مجموعات و٤٣ أداة. الشغالة بتفتح على طول، واللي لسه «قريب» جاية بالترتيب. مفيش أداة بتختفي.</p>
 
     <div class="group">
-      <h2 class="gh">1. تنظيف وتجهيز <span class="gcount">2 شغالة من 6</span></h2>
+      <h2 class="gh">1. تنظيف وتجهيز <span class="gcount">6 شغالة من 6</span></h2>
       <div class="tools">
         <a class="tool-card" href="#/clean"><div class="t">تنضيف شامل <span class="pill live">شغالة</span></div>
           <div class="d">فراغات، تواريخ، صفوف فاضية، عناوين أعمدة، وأرقام مخزّنة كنص — بخطوات تختارها.</div></a>
         <a class="tool-card" href="#/clean?dupes"><div class="t">حذف المكرر <span class="pill live">شغالة</span></div>
           <div class="d">بيفتح التنضيف على خطوة واحدة بس: شيل الصفوف المكررة.</div></a>
-        <div class="tool-card soon"><div class="t">توحيد التواريخ <span class="pill">قريب</span></div>
-          <div class="d">كل التواريخ بصيغة واحدة، مهما كان شكلها الأصلي.</div></div>
-        <div class="tool-card soon"><div class="t">تقسيم عمود لأعمدة <span class="pill">قريب</span></div>
-          <div class="d">«أحمد علي» → اسم أول واسم أخير، بالفاصل اللي تختاره.</div></div>
-        <div class="tool-card soon"><div class="t">دمج أعمدة <span class="pill">قريب</span></div>
-          <div class="d">عمودين أو أكتر في عمود واحد بفاصل تختاره.</div></div>
-        <div class="tool-card soon"><div class="t">تصحيح أنواع البيانات <span class="pill">قريب</span></div>
-          <div class="d">أرقام وتواريخ مكتوبة كنص تتحوّل لنوعها الصح، مع حماية الأكواد.</div></div>
+        <a class="tool-card" href="#/dates"><div class="t">توحيد التواريخ <span class="pill live">شغالة</span></div>
+          <div class="d">كل التواريخ بصيغة واحدة، لعمود واحد أو كل الأعمدة.</div></a>
+        <a class="tool-card" href="#/splitcol"><div class="t">تقسيم عمود لأعمدة <span class="pill live">شغالة</span></div>
+          <div class="d">«أحمد علي حسن» → 3 أعمدة، بأي فاصل تختاره.</div></a>
+        <a class="tool-card" href="#/joincols"><div class="t">دمج أعمدة <span class="pill live">شغالة</span></div>
+          <div class="d">عمودين أو أكتر في عمود واحد بفاصل تختاره.</div></a>
+        <a class="tool-card" href="#/types"><div class="t">تصحيح أنواع البيانات <span class="pill live">شغالة</span></div>
+          <div class="d">أرقام وتواريخ مكتوبة كنص تتحوّل لنوعها الصح، مع حماية الأكواد وأرقام الموبايل.</div></a>
       </div>
     </div>
 
@@ -648,6 +649,97 @@
       <div class="row" style="margin-top:14px"><button class="btn" id="ch-dlsvg" type="button">تنزيل الرسم (SVG)</button></div>
     </section>
   </section>
+  <!-- ================= أدوات الأعمدة (4 أوضاع) ================= -->
+  <section class="view" id="view-columns" hidden>
+    <div class="tool-head"><h1 id="clx-title">تقسيم عمود لأعمدة</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title" id="clx-sub"></p>
+
+    <section class="card">
+      <div id="clx-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div>
+        <div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="clx-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="clx-filebox" class="filebox">
+        <div><div class="name" id="clx-fname"></div><div class="meta" id="clx-fmeta"></div></div>
+        <button class="btn ghost" id="clx-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="clx-error"></div>
+    </section>
+
+    <section class="card" id="clx-options" hidden>
+      <h2>الإعدادات</h2>
+      <div class="field"><label for="clx-sheet">الشيت</label><select id="clx-sheet"></select></div>
+
+      <div class="field" id="clx-colField"><label for="clx-col">العمود</label><select id="clx-col"></select></div>
+
+      <div class="field" id="clx-colsField" hidden><label>الأعمدة اللي هتتدمج (بالترتيب)</label>
+        <div class="seg" id="clx-cols"></div></div>
+
+      <div id="clx-split-opts">
+        <div class="two">
+          <div class="field"><label for="clx-sep">الفاصل</label><select id="clx-sep">
+            <option value=" ">مسافة</option>
+            <option value=",">فاصلة ,</option>
+            <option value="-">شرطة -</option>
+            <option value="/">شرطة مائلة /</option>
+            <option value="\t">تاب</option>
+            <option value="|">خط عمودي |</option>
+            <option value="custom">فاصل تاني</option>
+          </select></div>
+          <div class="field"><label for="clx-max">أقصى عدد أعمدة</label><select id="clx-max">
+            <option value="0">تلقائي</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          </select></div>
+        </div>
+        <div class="field" id="clx-sepCustomField" hidden><label for="clx-sepCustom">الفاصل المخصص</label>
+          <input type="text" id="clx-sepCustom" placeholder="مثال: : أو &amp;"></div>
+        <div class="opt"><input type="checkbox" id="clx-dropOriginal" checked>
+          <div><label for="clx-dropOriginal">شيل العمود الأصلي بعد التقسيم</label>
+          <span class="why">لو شيلت العلامة، العمود الأصلي بيفضل والأعمدة الجديدة تتضاف جنبه</span></div></div>
+      </div>
+
+      <div id="clx-join-opts" hidden>
+        <div class="two">
+          <div class="field"><label for="clx-joinSep">الفاصل بين القيم</label>
+            <select id="clx-joinSep"><option value=" ">مسافة</option><option value=" - ">شرطة -</option><option value=",">فاصلة ,</option><option value=" / ">شرطة مائلة /</option></select></div>
+          <div class="field"><label for="clx-joinName">اسم العمود الجديد</label><input type="text" id="clx-joinName" value="مدموج"></div>
+        </div>
+        <div class="opt"><input type="checkbox" id="clx-joinDrop">
+          <div><label for="clx-joinDrop">شيل الأعمدة الأصلية بعد الدمج</label></div></div>
+      </div>
+
+      <div id="clx-types-opts" hidden>
+        <div class="field"><label for="clx-scope">النطاق</label><select id="clx-scope">
+          <option value="all">كل الأعمدة</option><option value="one">عمود واحد</option></select></div>
+        <div class="opt"><input type="checkbox" id="clx-doNumbers" checked>
+          <div><label for="clx-doNumbers">أرقام مخزّنة كنص تتحول رقم</label>
+          <span class="why">ما عدا اللي فيه بادئة صفر أو أطول من 15 رقم</span></div></div>
+        <div class="opt"><input type="checkbox" id="clx-doDates" checked>
+          <div><label for="clx-doDates">تواريخ مكتوبة كنص تتوحد</label>
+          <div class="inline-opt"><span>الصيغة:</span><select id="clx-typesFormat">
+            <option value="iso">2024-01-05</option><option value="dmy">05/01/2024</option></select></div></div></div>
+      </div>
+
+      <div id="clx-dates-opts" hidden>
+        <div class="field"><label for="clx-dateScope">النطاق</label><select id="clx-dateScope">
+          <option value="all">كل الأعمدة</option><option value="one">عمود واحد</option></select></div>
+        <div class="field"><label for="clx-dateFormat">الصيغة</label><select id="clx-dateFormat">
+          <option value="iso">2024-01-05 (سنة-شهر-يوم)</option><option value="dmy">05/01/2024 (يوم/شهر/سنة)</option></select></div>
+      </div>
+
+      <div class="row" style="margin-top:14px"><button class="btn" id="clx-run" type="button">نفّذ ونزّل</button></div>
+      <div class="err" id="clx-error2"></div>
+    </section>
+
+    <section class="card" id="clx-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="clx-resSub"></p>
+      <div class="stats" id="clx-stats"></div>
+      <div class="preview" id="clx-preview"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="clx-dl" type="button">تنزيل Excel (.xlsx)</button></div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -657,6 +749,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

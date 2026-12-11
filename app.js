@@ -1197,6 +1197,200 @@
   root.XA = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — تحويلات الأعمدة: تقسيم عمود، دمج أعمدة، تصحيح أنواع، توحيد تواريخ. */
+(function (root) {
+  'use strict';
+
+  var XT = root.XT || (typeof require === 'function' ? require('./core-tools.js') : null);
+  var Cleaner = root.Cleaner || (typeof require === 'function' ? require('./core-clean.js') : null);
+
+  function text(v) { return XT.toText(v).replace(/\s+/g, ' ').trim(); }
+
+  function inScope(i, cols) {
+    if (!cols || !cols.length) return true;
+    return cols.indexOf(i) >= 0;
+  }
+
+  /* ---------- تقسيم عمود ---------- */
+
+  function splitColumn(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var col = opts.colIndex || 0;
+    var sep = opts.sep === undefined ? ' ' : opts.sep;
+    var maxParts = opts.maxParts || 0;
+    var dropOriginal = opts.dropOriginal !== false;
+    var out = rows.map(function (r) { return (r || []).slice(); });
+    var bodyStart = headerRow ? 1 : 0;
+    var width = XT.maxWidth(out);
+
+    function parts(v) {
+      var t = text(v);
+      if (t === '') return [''];
+      var list = sep === '' ? t.split('') : t.split(sep).map(function (p) { return p.trim(); });
+      if (maxParts > 0 && list.length > maxParts) {
+        var head = list.slice(0, maxParts - 1);
+        head.push(list.slice(maxParts - 1).join(sep));
+        list = head;
+      }
+      return list;
+    }
+
+    var maxCols = 1;
+    for (var r = bodyStart; r < out.length; r++) {
+      var n = parts(out[r][col]).length;
+      if (n > maxCols) maxCols = n;
+      if (maxCols >= 8) break;
+    }
+    maxCols = Math.min(maxCols, maxParts > 0 ? maxParts : 8);
+
+    var header = headerRow ? (out[0] || []) : null;
+    var baseName = header ? (text(header[col]) || ('عمود ' + (col + 1))) : ('عمود ' + (col + 1));
+    var newNames = [];
+    for (var k = 1; k <= maxCols; k++) newNames.push(baseName + ' ' + k);
+
+    var result = out.map(function (row, idx) {
+      var cells = row.slice();
+      while (cells.length < width) cells.push(null);
+      if (headerRow && idx === 0) {
+        var h = cells.slice();
+        if (dropOriginal) {
+          var repl = newNames.slice();
+          return h.slice(0, col).concat(repl).concat(h.slice(col + 1));
+        }
+        return h.slice(0, col + 1).concat(newNames).concat(h.slice(col + 1));
+      }
+      var p = parts(cells[col]);
+      var newCells = [];
+      for (var i = 0; i < maxCols; i++) newCells.push(i < p.length ? p[i] : null);
+      if (dropOriginal) return cells.slice(0, col).concat(newCells).concat(cells.slice(col + 1));
+      return cells.slice(0, col + 1).concat(newCells).concat(cells.slice(col + 1));
+    });
+
+    return {
+      rows: result,
+      report: { columns: maxCols, names: newNames, rows: Math.max(0, rows.length - bodyStart), source: baseName }
+    };
+  }
+
+  /* ---------- دمج أعمدة ---------- */
+
+  function joinColumns(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var cols = (opts.cols || []).slice().sort(function (a, b) { return a - b; });
+    var sep = opts.sep === undefined ? ' ' : opts.sep;
+    var dropOriginals = !!opts.dropOriginals;
+    var name = opts.name || 'مدموج';
+    var out = rows.map(function (r) { return (r || []).slice(); });
+    var bodyStart = headerRow ? 1 : 0;
+    var joined = 0;
+
+    var result = out.map(function (row, idx) {
+      var cells = row.slice();
+      var parts = cols.map(function (c) { return text(cells[c]); }).filter(function (v) { return v !== ''; });
+      var value = parts.join(sep);
+      if (idx >= bodyStart && value !== '') joined++;
+      if (headerRow && idx === 0) {
+        cells.push(name);
+        return cells;
+      }
+      cells.push(value === '' ? null : value);
+      return cells;
+    });
+
+    if (dropOriginals) {
+      result = result.map(function (row) {
+        var kept = [];
+        row.forEach(function (v, i) {
+          if (cols.indexOf(i) < 0) kept.push(v);
+        });
+        return kept;
+      });
+    }
+
+    return { rows: result, report: { joined: joined, columns: cols.length, name: name } };
+  }
+
+  /* ---------- تصحيح أنواع البيانات ---------- */
+
+  function fixTypes(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var cols = opts.cols || null;
+    var doNumbers = opts.numbers !== false;
+    var doDates = opts.dates !== false;
+    var dateFormat = opts.dateFormat || 'iso';
+    var bodyStart = headerRow ? 1 : 0;
+    var report = { numbers: 0, dates: 0, skippedNumbers: 0, skippedDates: 0, perColumn: {} };
+
+    var out = rows.map(function (row, idx) {
+      return (row || []).map(function (v, i) {
+        if (idx < bodyStart) return v;
+        if (!inScope(i, cols)) return v;
+        if (typeof v !== 'string') return v;
+        var t = v.trim();
+        if (t === '') return v;
+        var num = doNumbers ? Cleaner.numberFromText(t) : { skip: 'off' };
+        if (num && !num.skip) {
+          report.numbers++;
+          report.perColumn[i] = (report.perColumn[i] || 0) + 1;
+          return num.value;
+        }
+        if (num && (num.skip === 'leadingZero' || num.skip === 'tooLong')) report.skippedNumbers++;
+        if (doDates) {
+          var p = Cleaner.partsFromText(t, true);
+          if (p) {
+            report.dates++;
+            report.perColumn[i] = (report.perColumn[i] || 0) + 1;
+            return Cleaner.formatParts(p, dateFormat);
+          }
+        }
+        return v;
+      });
+    });
+
+    return { rows: out, report: report };
+  }
+
+  /* ---------- توحيد التواريخ ---------- */
+
+  function normalizeDates(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var cols = opts.cols || null;
+    var format = opts.format || 'iso';
+    var bodyStart = headerRow ? 1 : 0;
+    var changed = 0, bad = 0, examples = [];
+
+    var out = rows.map(function (row, idx) {
+      return (row || []).map(function (v, i) {
+        if (idx < bodyStart || !inScope(i, cols)) return v;
+        var before = null, parts = null;
+        if (XT.isDateObj(v)) { parts = v.__date; before = Cleaner.formatParts(parts, 'iso'); }
+        else if (typeof v === 'string' && v.trim() !== '') {
+          parts = Cleaner.partsFromText(v, true);
+          before = v;
+          if (!parts) return v;
+        } else {
+          return v;
+        }
+        var after = Cleaner.formatParts(parts, format);
+        if (after !== before) {
+          changed++;
+          if (examples.length < 4) examples.push({ before: before, after: after });
+        }
+        return after;
+      });
+    });
+
+    return { rows: out, report: { changed: changed, examples: examples, bad: bad } };
+  }
+
+  var api = { splitColumn: splitColumn, joinColumns: joinColumns, fixTypes: fixTypes, normalizeDates: normalizeDates };
+  root.XTR = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
 /* رسوم بيانية SVG بدون أي مكتبة خارجية — كلها نص جوه الصفحة. */
 (function (root) {
   'use strict';
@@ -1471,7 +1665,9 @@
 
   /* ---------- المسارات ---------- */
 
-  var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare', 'pivot', 'group', 'stats', 'chart'];
+  var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare', 'pivot', 'group', 'stats', 'chart',
+    'splitcol', 'joincols', 'types', 'dates'];
+  var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns' };
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -1480,10 +1676,11 @@
     var preset = bits[1] || '';
     if (ROUTES.indexOf(h) < 0) h = '';
     if (h === 'clean') applyCleanPreset(preset);
-    ROUTES.concat(['']).forEach(function (r) {
-      var v = $('view-' + (r || 'home'));
-      if (v) v.hidden = (r !== h);
+    var viewName = VIEW_MAP[h] || h || 'home';
+    Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
+      v.hidden = (v.id !== 'view-' + viewName);
     });
+    if (VIEW_MAP[h] && typeof window.XTR_MODE === 'function') window.XTR_MODE(h);
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
       var r = a.getAttribute('data-route');
       if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -2167,7 +2364,7 @@
 
   window.__UI = {
     $: $, esc: esc, download: download, stats: stats, previewTable: previewTable, tableFromAoA: tableFromAoA,
-    readFiles: readFiles, bindDrop: bindDrop, humanSize: humanSize, segMark: segMark, toArray: toArray
+    readFiles: readFiles, bindDrop: bindDrop, humanSize: humanSize, segMark: segMark, toArray: toArray, showErr: showErr, busy: busy
   };
 
   window.addEventListener('hashchange', route);
@@ -2179,6 +2376,7 @@
     initCompare();
     segInit();
     if (typeof window.XTUI_INIT === 'function') window.XTUI_INIT();
+    if (typeof window.XTUI_INIT2 === 'function') window.XTUI_INIT2();
     route();
   });
 })();
@@ -2487,4 +2685,178 @@
     initStats();
     initChart();
   };
+})();
+/* أدوات إكسل — واجهة أدوات الأعمدة: تقسيم عمود، دمج أعمدة، تصحيح أنواع، توحيد تواريخ. */
+(function () {
+  'use strict';
+
+  var U = window.__UI, XT = window.XT, XTR = window.XTR;
+  var $ = U.$;
+
+  var MODES = {
+    splitcol: { title: 'تقسيم عمود لأعمدة', sub: 'عمود فيه أكتر من قيمة (اسم كامل، عنوان، كود) يتحول لأعمدة منفصلة بالفاصل اللي تختاره.' },
+    joincols: { title: 'دمج أعمدة', sub: 'عمودين أو أكتر يتجمعوا في عمود واحد بفاصل تختاره.' },
+    types: { title: 'تصحيح أنواع البيانات', sub: 'أرقام وتواريخ مكتوبة كنص تتحول لنوعها الصح، مع حماية الأكواد وأرقام الموبايل.' },
+    dates: { title: 'توحيد التواريخ', sub: 'كل التواريخ في العمود تبقى بصيغة واحدة، مهما كان شكلها الأصلي.' }
+  };
+
+  var state = { parsed: null, mode: 'splitcol', out: null };
+
+  function rows() {
+    var s = state.parsed && state.parsed.sheets[+$('clx-sheet').value || 0];
+    return s ? s.rows : [];
+  }
+
+  function fillColumns() {
+    var r = rows();
+    var header = r[0] || [];
+    var width = XT.maxWidth(r);
+    var sel = $('clx-col');
+    sel.innerHTML = '';
+    var multi = $('clx-cols');
+    multi.innerHTML = '';
+    for (var i = 0; i < width; i++) {
+      var name = XT.toText(header[i]).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1));
+      var o = document.createElement('option');
+      o.value = i; o.textContent = name;
+      sel.appendChild(o);
+      var lab = document.createElement('label');
+      lab.innerHTML = '<input type="checkbox" value="' + i + '"> ' + U.esc(name);
+      multi.appendChild(lab);
+    }
+  }
+
+  function applyMode(mode) {
+    state.mode = MODES[mode] ? mode : 'splitcol';
+    var m = MODES[state.mode];
+    $('clx-title').textContent = m.title;
+    $('clx-sub').textContent = m.sub;
+    $('clx-split-opts').hidden = state.mode !== 'splitcol';
+    $('clx-join-opts').hidden = state.mode !== 'joincols';
+    $('clx-types-opts').hidden = state.mode !== 'types';
+    $('clx-dates-opts').hidden = state.mode !== 'dates';
+    $('clx-colField').hidden = state.mode === 'joincols' || ((state.mode === 'types' || state.mode === 'dates') && scopeOf() === 'all');
+    $('clx-colsField').hidden = state.mode !== 'joincols';
+    $('clx-results').hidden = true;
+  }
+
+  function scopeOf() {
+    if (state.mode === 'types') return $('clx-scope').value;
+    if (state.mode === 'dates') return $('clx-dateScope').value;
+    return 'one';
+  }
+
+  function separator() {
+    var v = $('clx-sep').value;
+    if (v === 'custom') return $('clx-sepCustom').value;
+    return v === '\\t' ? '\t' : v;
+  }
+
+  function init() {
+    U.bindDrop('clx-drop', 'clx-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('clx-error', 'مش قادرين نقرا الملف ده.'); return; }
+        state.parsed = ok[0];
+        U.showErr('clx-error', '');
+        $('clx-fname').textContent = state.parsed.name;
+        $('clx-fmeta').textContent = U.humanSize(state.parsed.size) + ' · ' + state.parsed.sheets.length + ' شيت';
+        $('clx-drop').hidden = true;
+        $('clx-filebox').style.display = 'flex';
+        $('clx-sheet').innerHTML = state.parsed.sheets.map(function (s, i) {
+          return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+        }).join('');
+        $('clx-options').hidden = false;
+        fillColumns();
+        applyMode(state.mode);
+      });
+    });
+
+    $('clx-sheet').addEventListener('change', fillColumns);
+    $('clx-reset').addEventListener('click', function () {
+      state.parsed = null;
+      $('clx-drop').hidden = false;
+      $('clx-filebox').style.display = 'none';
+      $('clx-options').hidden = true;
+      $('clx-results').hidden = true;
+    });
+    $('clx-sep').addEventListener('change', function () {
+      $('clx-sepCustomField').hidden = $('clx-sep').value !== 'custom';
+    });
+    ['clx-scope', 'clx-dateScope'].forEach(function (id) {
+      $(id).addEventListener('change', function () { applyMode(state.mode); });
+    });
+
+    $('clx-run').addEventListener('click', function () {
+      var r = rows();
+      if (!r.length) return;
+      var res;
+      try {
+        if (state.mode === 'splitcol') {
+          res = XTR.splitColumn(r, { colIndex: +$('clx-col').value || 0, sep: separator(), maxParts: +$('clx-max').value || 0, dropOriginal: $('clx-dropOriginal').checked });
+          U.stats('clx-stats', [
+            { value: res.report.columns, label: 'أعمدة جديدة', good: true },
+            { value: res.report.rows, label: 'صف' },
+            { value: res.report.names.length, label: 'عناوين اتضافت' }
+          ]);
+          $('clx-resSub').textContent = 'اتقسم «' + res.report.source + '» على ' + res.report.columns + ' أعمدة.';
+        } else if (state.mode === 'joincols') {
+          var cols = Array.prototype.slice.call(document.querySelectorAll('#clx-cols input:checked')).map(function (i) { return +i.value; });
+          if (cols.length < 2) { U.showErr('clx-error2', 'اختار عمودين على الأقل للدمج.'); return; }
+          res = XTR.joinColumns(r, { cols: cols, sep: $('clx-joinSep').value, name: $('clx-joinName').value || 'مدموج', dropOriginals: $('clx-joinDrop').checked });
+          U.stats('clx-stats', [
+            { value: res.report.columns, label: 'أعمدة دخلت' },
+            { value: res.report.joined, label: 'صف اتملّى', good: true }
+          ]);
+          $('clx-resSub').textContent = 'اتدمجت ' + res.report.columns + ' أعمدة في عمود «' + res.report.name + '».';
+        } else if (state.mode === 'types') {
+          var scope = scopeOf();
+          res = XTR.fixTypes(r, {
+            cols: scope === 'all' ? null : [+$('clx-col').value || 0],
+            numbers: $('clx-doNumbers').checked,
+            dates: $('clx-doDates').checked,
+            dateFormat: $('clx-typesFormat').value
+          });
+          U.stats('clx-stats', [
+            { value: res.report.numbers, label: 'خلية بقت رقم', good: true },
+            { value: res.report.dates, label: 'تاريخ اتوحد' },
+            { value: res.report.skippedNumbers, label: 'خلية اتسابت زي ما هي' }
+          ]);
+          $('clx-resSub').textContent = scope === 'all' ? 'على كل الأعمدة.' : 'على العمود المختار.';
+        } else {
+          var scope2 = scopeOf();
+          res = XTR.normalizeDates(r, {
+            cols: scope2 === 'all' ? null : [+$('clx-col').value || 0],
+            format: $('clx-dateFormat').value
+          });
+          U.stats('clx-stats', [
+            { value: res.report.changed, label: 'تاريخ اتغيّر', good: true },
+            { value: r.length - 1, label: 'صف' }
+          ]);
+          $('clx-resSub').textContent = res.report.changed
+            ? 'أمثلة: ' + res.report.examples.map(function (e) { return e.before + ' → ' + e.after; }).join(' · ')
+            : 'كل التواريخ أصلاً بصيغة واحدة.';
+        }
+      } catch (e) {
+        U.showErr('clx-error2', 'حصلت مشكلة: ' + e.message);
+        return;
+      }
+      U.showErr('clx-error2', '');
+      state.out = res.rows;
+      $('clx-preview').innerHTML = U.previewTable(res.rows, 8, 8);
+      $('clx-results').hidden = false;
+    });
+
+    $('clx-dl').addEventListener('click', function () {
+      if (!state.out) return;
+      var wb = XT.wbFromSheets([{ name: state.parsed.sheets[+$('clx-sheet').value || 0].name, rows: state.out }]);
+      U.download('ناتج - ' + MODES[state.mode].title + '.xlsx', new Uint8Array(XT.writeWorkbook(wb)),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+  }
+
+  window.XTUI_INIT2 = function (routeName) {
+    init();
+    if (MODES[routeName]) applyMode(routeName);
+  };
+  window.XTR_MODE = applyMode;
 })();
