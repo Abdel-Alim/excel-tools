@@ -940,6 +940,414 @@
   root.XT = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — محرّك التحليل: تجميع، جدول محوري، إحصاءات.
+   كل الحساب جوه المتصفح، مفيش أي طلب شبكة. */
+(function (root) {
+  'use strict';
+
+  var XT = root.XT || (typeof require === 'function' ? require('./core-tools.js') : null);
+
+  function toNum(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'object' && v.__date) return null;
+    var s = String(v).replace(/[\s\u00A0\u200F\u200E]/g, '').replace(/,/g, '').replace(/٬/g, '');
+    if (s === '' || !/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(s)) return null;
+    var n = Number(s);
+    return isFinite(n) ? n : null;
+  }
+
+  function text(v) {
+    if (v === null || v === undefined) return '';
+    return String(XT.toText(v)).replace(/\s+/g, ' ').trim();
+  }
+
+  function colName(header, i) {
+    var h = text(header ? header[i] : '');
+    return h || ('عمود ' + (i + 1));
+  }
+
+  function prepare(rows, headerRow) {
+    var header = headerRow === false ? null : (rows[0] || []);
+    var body = headerRow === false ? rows.slice() : rows.slice(1);
+    return { header: header, body: body, width: XT.maxWidth(rows) };
+  }
+
+  /* ---------- تجميع حسب عمود ---------- */
+
+  var AGGS = { sum: 'مجموع', count: 'عدد', avg: 'متوسط', max: 'أكبر', min: 'أصغر', distinct: 'قيم مختلفة' };
+
+  function aggregate(values, aggs) {
+    var nums = [], seen = {}, distinct = 0, filled = 0;
+    values.forEach(function (v) {
+      var t = text(v);
+      if (t !== '') {
+        filled++;
+        if (!Object.prototype.hasOwnProperty.call(seen, t)) { seen[t] = 1; distinct++; }
+      }
+      var n = toNum(v);
+      if (n !== null) nums.push(n);
+    });
+    var sum = nums.reduce(function (a, b) { return a + b; }, 0);
+    var out = { rows: values.length, filled: filled, numeric: nums.length, distinct: distinct };
+    aggs.forEach(function (a) {
+      if (a === 'sum') out.sum = nums.length ? sum : null;
+      if (a === 'count') out.count = values.length;
+      if (a === 'avg') out.avg = nums.length ? sum / nums.length : null;
+      if (a === 'max') out.max = nums.length ? Math.max.apply(null, nums) : null;
+      if (a === 'min') out.min = nums.length ? Math.min.apply(null, nums) : null;
+      if (a === 'distinct') out.distinct = distinct;
+    });
+    return out;
+  }
+
+  function groupBy(rows, opts) {
+    opts = opts || {};
+    var p = prepare(rows, opts.headerRow);
+    var keyIndex = opts.keyIndex, valueIndex = opts.valueIndex;
+    var aggs = opts.aggs && opts.aggs.length ? opts.aggs : ['sum', 'count', 'avg'];
+    var map = {}, order = [];
+    p.body.forEach(function (r) {
+      if (!r) return;
+      var key = text(r[keyIndex]);
+      if (key === '') key = '(فاضي)';
+      if (!Object.prototype.hasOwnProperty.call(map, key)) { map[key] = []; order.push(key); }
+      map[key].push(valueIndex === null || valueIndex === undefined ? null : r[valueIndex]);
+    });
+    var groups = order.map(function (k) {
+      var agg = aggregate(map[k], aggs);
+      agg.key = k;
+      return agg;
+    });
+    var sortKey = aggs.indexOf('sum') >= 0 ? 'sum' : (aggs.indexOf('count') >= 0 ? 'count' : aggs[0]);
+    groups.sort(function (a, b) {
+      var av = a[sortKey], bv = b[sortKey];
+      if (av === null || av === undefined) return 1;
+      if (bv === null || bv === undefined) return -1;
+      return bv - av;
+    });
+    var totals = aggregate(p.body.map(function (r) { return valueIndex === null || valueIndex === undefined ? null : r[valueIndex]; }), aggs);
+    return {
+      keyName: colName(p.header, keyIndex),
+      valueName: valueIndex === null || valueIndex === undefined ? '' : colName(p.header, valueIndex),
+      aggs: aggs, groups: groups, totals: totals, rows: p.body.length
+    };
+  }
+
+  /* ---------- جدول محوري ---------- */
+
+  function pivotTable(rows, opts) {
+    opts = opts || {};
+    var p = prepare(rows, opts.headerRow);
+    var rowIndex = opts.rowIndex;
+    var colIndex = (opts.colIndex === null || opts.colIndex === undefined || opts.colIndex < 0) ? null : opts.colIndex;
+    var valueIndex = (opts.valueIndex === null || opts.valueIndex === undefined) ? null : opts.valueIndex;
+    var agg = opts.agg || 'sum';
+
+    var rowKeys = [], colKeys = [], cellMap = {}, rowMap = {};
+    p.body.forEach(function (r) {
+      if (!r) return;
+      var rk = text(r[rowIndex]); if (rk === '') rk = '(فاضي)';
+      var ck = colIndex === null ? 'الإجمالي' : text(r[colIndex]); if (ck === '') ck = '(فاضي)';
+      if (!Object.prototype.hasOwnProperty.call(rowMap, rk)) { rowMap[rk] = {}; rowKeys.push(rk); }
+      if (colKeys.indexOf(ck) < 0) colKeys.push(ck);
+      var key = rk + '\u0001' + ck;
+      if (!cellMap[key]) cellMap[key] = [];
+      cellMap[key].push(valueIndex === null ? null : r[valueIndex]);
+    });
+
+    function valueOf(list) {
+      if (!list) return null;
+      var a = aggregate(list, [agg]);
+      if (agg === 'count') return a.count;
+      if (agg === 'distinct') return a.distinct;
+      return a[agg];
+    }
+
+    var cells = rowKeys.map(function (rk) {
+      return colKeys.map(function (ck) { return valueOf(cellMap[rk + '\u0001' + ck]); });
+    });
+    var rowTotals = rowKeys.map(function (rk) {
+      var all = [];
+      colKeys.forEach(function (ck) { if (cellMap[rk + '\u0001' + ck]) all = all.concat(cellMap[rk + '\u0001' + ck]); });
+      return valueOf(all);
+    });
+    var colTotals = colKeys.map(function (ck) {
+      var all = [];
+      rowKeys.forEach(function (rk) { if (cellMap[rk + '\u0001' + ck]) all = all.concat(cellMap[rk + '\u0001' + ck]); });
+      return valueOf(all);
+    });
+    var allValues = [];
+    Object.keys(cellMap).forEach(function (k) { allValues = allValues.concat(cellMap[k]); });
+
+    var order = rowKeys.map(function (k, i) { return i; });
+    order.sort(function (a, b) {
+      var av = rowTotals[a], bv = rowTotals[b];
+      if (av === null) return 1;
+      if (bv === null) return -1;
+      return bv - av;
+    });
+
+    return {
+      rowName: colName(p.header, rowIndex),
+      colName: colIndex === null ? '' : colName(p.header, colIndex),
+      valueName: valueIndex === null ? 'الصفوف' : colName(p.header, valueIndex),
+      agg: agg, aggLabel: AGGS[agg] || agg,
+      rowKeys: order.map(function (i) { return rowKeys[i]; }),
+      colKeys: colKeys,
+      cells: order.map(function (i) { return cells[i]; }),
+      rowTotals: order.map(function (i) { return rowTotals[i]; }),
+      colTotals: colTotals,
+      grand: valueOf(allValues),
+      rows: p.body.length
+    };
+  }
+
+  /* ---------- إحصاءات عمود ---------- */
+
+  function median(nums) {
+    if (!nums.length) return null;
+    var s = nums.slice().sort(function (a, b) { return a - b; });
+    var m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  function columnStats(rows, colIndex, opts) {
+    opts = opts || {};
+    var p = prepare(rows, opts.headerRow);
+    var values = p.body.map(function (r) { return r ? r[colIndex] : null; });
+    var nums = [], counts = {}, order = [], blanks = 0;
+    values.forEach(function (v) {
+      var t = text(v);
+      if (t === '') { blanks++; return; }
+      if (!Object.prototype.hasOwnProperty.call(counts, t)) { counts[t] = 0; order.push(t); }
+      counts[t]++;
+      var n = toNum(v);
+      if (n !== null) nums.push(n);
+    });
+    var sum = nums.reduce(function (a, b) { return a + b; }, 0);
+    var mean = nums.length ? sum / nums.length : null;
+    var stdev = null;
+    if (nums.length > 1) {
+      var sq = nums.reduce(function (a, b) { return a + Math.pow(b - mean, 2); }, 0);
+      stdev = Math.sqrt(sq / (nums.length - 1));
+    }
+    var top = order.map(function (k) { return { value: k, count: counts[k] }; })
+      .sort(function (a, b) { return b.count - a.count; }).slice(0, 5);
+    return {
+      name: colName(p.header, colIndex),
+      rows: p.body.length, filled: p.body.length - blanks, blanks: blanks,
+      distinct: order.length,
+      numeric: nums.length,
+      sum: nums.length ? sum : null,
+      mean: mean,
+      median: median(nums),
+      min: nums.length ? Math.min.apply(null, nums) : null,
+      max: nums.length ? Math.max.apply(null, nums) : null,
+      stdev: stdev,
+      top: top
+    };
+  }
+
+  function allStats(rows, opts) {
+    var p = prepare(rows, opts && opts.headerRow);
+    var out = [];
+    for (var i = 0; i < p.width; i++) out.push(columnStats(rows, i, opts));
+    return out;
+  }
+
+  /* ---------- تحويل النتايج لجدول قابل للتنزيل ---------- */
+
+  function groupToAoa(res) {
+    var head = ['القيمة'].concat(res.aggs.map(function (a) { return AGGS[a]; })).concat(['عدد الصفوف']);
+    var rows = [head];
+    res.groups.forEach(function (g) {
+      rows.push([g.key].concat(res.aggs.map(function (a) { return g[a] === undefined ? null : g[a]; })).concat([g.rows]));
+    });
+    rows.push(['الإجمالي'].concat(res.aggs.map(function (a) { return res.totals[a] === undefined ? null : res.totals[a]; })).concat([res.totals.rows]));
+    return rows;
+  }
+
+  function pivotToAoa(res) {
+    var head = [res.rowName].concat(res.colKeys).concat(['الإجمالي']);
+    var rows = [head];
+    res.rowKeys.forEach(function (rk, i) {
+      rows.push([rk].concat(res.cells[i]).concat([res.rowTotals[i]]));
+    });
+    rows.push(['الإجمالي'].concat(res.colTotals).concat([res.grand]));
+    return rows;
+  }
+
+  function statsToAoa(list) {
+    var rows = [['العمود', 'صفوف', 'قيم فاضية', 'قيم مختلفة', 'قيم رقمية', 'مجموع', 'متوسط', 'وسيط', 'أصغر', 'أكبر', 'الانحراف المعياري', 'أكتر 5 قيم تكرارًا']];
+    list.forEach(function (s) {
+      rows.push([s.name, s.rows, s.blanks, s.distinct, s.numeric, s.sum, s.mean, s.median, s.min, s.max, s.stdev,
+        s.top.map(function (t) { return t.value + ' (' + t.count + ')'; }).join(' · ')]);
+    });
+    return rows;
+  }
+
+  var api = {
+    toNum: toNum, AGGS: AGGS, aggregate: aggregate,
+    groupBy: groupBy, pivotTable: pivotTable,
+    columnStats: columnStats, allStats: allStats,
+    groupToAoa: groupToAoa, pivotToAoa: pivotToAoa, statsToAoa: statsToAoa
+  };
+
+  root.XA = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
+/* رسوم بيانية SVG بدون أي مكتبة خارجية — كلها نص جوه الصفحة. */
+(function (root) {
+  'use strict';
+
+  function fmt(n, digits) {
+    if (n === null || n === undefined || !isFinite(n)) return '';
+    var d = digits === undefined ? 2 : digits;
+    return Math.abs(n) >= 1000 ? Number(n.toFixed(0)).toLocaleString('en-US') : String(Number(n.toFixed(d)));
+  }
+
+  function short(n) {
+    if (n === null || n === undefined || !isFinite(n)) return '';
+    var a = Math.abs(n);
+    if (a >= 1e9) return fmt(n / 1e9, 1) + 'B';
+    if (a >= 1e6) return fmt(n / 1e6, 1) + 'M';
+    if (a >= 1e3) return fmt(n / 1e3, 1) + 'K';
+    return fmt(n, 2);
+  }
+
+  function niceMax(max) {
+    if (!(max > 0)) return 1;
+    var exp = Math.floor(Math.log10(max));
+    var base = Math.pow(10, exp);
+    var f = max / base;
+    var step = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    return step * base;
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function truncate(s, n) {
+    s = String(s == null ? '' : s);
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
+  }
+
+  var PALETTE = ['#0e7c66', '#1f6feb', '#b45309', '#7c3aed', '#be123c', '#0f766e', '#4d7c0f', '#a16207', '#0369a1', '#9333ea'];
+
+  function svgWrap(w, h, inner, title) {
+    return '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="auto" role="img" aria-label="' + esc(title || 'رسم بياني') +
+      '" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Tahoma,sans-serif">' +
+      '<rect width="' + w + '" height="' + h + '" fill="#ffffff"/>' + inner + '</svg>';
+  }
+
+  function axes(w, h, m, maxV, ticks) {
+    var out = '';
+    var plotH = h - m.top - m.bottom;
+    for (var i = 0; i <= ticks; i++) {
+      var y = m.top + plotH - (plotH * i / ticks);
+      out += '<line x1="' + m.left + '" y1="' + y + '" x2="' + (w - m.right) + '" y2="' + y + '" stroke="#e6ecea" stroke-width="1"/>';
+      out += '<text x="' + (m.left - 8) + '" y="' + (y + 4) + '" font-size="11" fill="#5c6b66" text-anchor="end">' + short(maxV * i / ticks) + '</text>';
+    }
+    return out;
+  }
+
+  function barChart(labels, values, opts) {
+    opts = opts || {};
+    var w = 760, h = opts.height || 380;
+    var m = { top: 22, right: 18, bottom: 78, left: 64 };
+    var n = Math.max(labels.length, 1);
+    var plotW = w - m.left - m.right, plotH = h - m.top - m.bottom;
+    var maxV = niceMax(Math.max.apply(null, values.map(function (v) { return v || 0; }).concat([0])));
+    var bw = Math.max(6, Math.min(64, plotW / n * 0.62));
+    var gap = plotW / n;
+    var out = axes(w, h, m, maxV, 5);
+    labels.forEach(function (lab, i) {
+      var v = values[i] || 0;
+      var bh = maxV ? (Math.max(0, v) / maxV) * plotH : 0;
+      var x = m.left + gap * i + (gap - bw) / 2;
+      var y = m.top + plotH - bh;
+      out += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) +
+        '" rx="3" fill="' + (opts.color || PALETTE[0]) + '"><title>' + esc(lab) + ': ' + esc(fmt(v)) + '</title></rect>';
+      if (n <= 16) out += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" font-size="10.5" fill="#12211d" text-anchor="middle">' + esc(short(v)) + '</text>';
+      var lx = m.left + gap * i + gap / 2;
+      out += '<text x="' + lx.toFixed(1) + '" y="' + (h - m.bottom + 14) + '" font-size="11" fill="#5c6b66" text-anchor="end" transform="rotate(-38 ' + lx.toFixed(1) + ' ' + (h - m.bottom + 14) + ')">' + esc(truncate(lab, 14)) + '</text>';
+    });
+    out += '<line x1="' + m.left + '" y1="' + (m.top + plotH) + '" x2="' + (w - m.right) + '" y2="' + (m.top + plotH) + '" stroke="#b9d3cb" stroke-width="1.2"/>';
+    return svgWrap(w, h, out, opts.title || 'رسم أعمدة');
+  }
+
+  function lineChart(labels, values, opts) {
+    opts = opts || {};
+    var w = 760, h = opts.height || 380;
+    var m = { top: 22, right: 18, bottom: 78, left: 64 };
+    var n = Math.max(labels.length, 1);
+    var plotW = w - m.left - m.right, plotH = h - m.top - m.bottom;
+    var maxV = niceMax(Math.max.apply(null, values.map(function (v) { return v || 0; }).concat([0])));
+    var out = axes(w, h, m, maxV, 5);
+    var step = n > 1 ? plotW / (n - 1) : 0;
+    var pts = values.map(function (v, i) {
+      var x = m.left + (n > 1 ? step * i : plotW / 2);
+      var y = m.top + plotH - (maxV ? (Math.max(0, v || 0) / maxV) * plotH : 0);
+      return [x, y];
+    });
+    if (pts.length > 1) {
+      out += '<polyline fill="none" stroke="' + (opts.color || PALETTE[1]) + '" stroke-width="2.4" points="' +
+        pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '"/>';
+    }
+    pts.forEach(function (p, i) {
+      out += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.2" fill="#fff" stroke="' + (opts.color || PALETTE[1]) + '" stroke-width="2"><title>' +
+        esc(labels[i]) + ': ' + esc(fmt(values[i])) + '</title></circle>';
+      if (n <= 18 || i % Math.ceil(n / 14) === 0) {
+        out += '<text x="' + p[0].toFixed(1) + '" y="' + (h - m.bottom + 14) + '" font-size="11" fill="#5c6b66" text-anchor="end" transform="rotate(-38 ' + p[0].toFixed(1) + ' ' + (h - m.bottom + 14) + ')">' + esc(truncate(labels[i], 14)) + '</text>';
+      }
+    });
+    out += '<line x1="' + m.left + '" y1="' + (m.top + plotH) + '" x2="' + (w - m.right) + '" y2="' + (m.top + plotH) + '" stroke="#b9d3cb" stroke-width="1.2"/>';
+    return svgWrap(w, h, out, opts.title || 'رسم خط');
+  }
+
+  function pieChart(labels, values, opts) {
+    opts = opts || {};
+    var w = 760, h = opts.height || 380;
+    var total = values.reduce(function (a, b) { return a + (b > 0 ? b : 0); }, 0);
+    if (!total) return svgWrap(w, h, '<text x="' + w / 2 + '" y="' + h / 2 + '" text-anchor="middle" font-size="14" fill="#5c6b66">مفيش قيم موجبة للرسم</text>');
+    var cx = 210, cy = h / 2, r = Math.min(h / 2 - 26, 150);
+    var angle = -Math.PI / 2, out = '';
+    labels.forEach(function (lab, i) {
+      var v = values[i] > 0 ? values[i] : 0;
+      if (!v) return;
+      var sweep = (v / total) * Math.PI * 2;
+      var x1 = cx + r * Math.cos(angle), y1 = cy + r * Math.sin(angle);
+      var x2 = cx + r * Math.cos(angle + sweep), y2 = cy + r * Math.sin(angle + sweep);
+      var large = sweep > Math.PI ? 1 : 0;
+      out += '<path d="M' + cx + ',' + cy + ' L' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' A' + r + ',' + r + ' 0 ' + large + ' 1 ' + x2.toFixed(1) + ',' + y2.toFixed(1) + ' Z" fill="' +
+        PALETTE[i % PALETTE.length] + '"><title>' + esc(lab) + ': ' + esc(fmt(v)) + ' (' + (v / total * 100).toFixed(1) + '%)</title></path>';
+      if (sweep > 0.28) {
+        var mid = angle + sweep / 2;
+        out += '<text x="' + (cx + r * 0.62 * Math.cos(mid)).toFixed(1) + '" y="' + (cy + r * 0.62 * Math.sin(mid) + 4).toFixed(1) +
+          '" font-size="11" fill="#fff" text-anchor="middle">' + (v / total * 100).toFixed(0) + '%</text>';
+      }
+      angle += sweep;
+    });
+    var ly = 40;
+    labels.slice(0, 12).forEach(function (lab, i) {
+      var v = values[i] > 0 ? values[i] : 0;
+      if (!v) return;
+      out += '<rect x="430" y="' + (ly - 9) + '" width="11" height="11" rx="2" fill="' + PALETTE[i % PALETTE.length] + '"/>';
+      out += '<text x="420" y="' + ly + '" font-size="11.5" fill="#12211d" text-anchor="end">' + esc(truncate(lab, 22)) + '</text>';
+      out += '<text x="450" y="' + ly + '" font-size="11" fill="#5c6b66">' + esc(fmt(v)) + ' · ' + (v / total * 100).toFixed(1) + '%</text>';
+      ly += 24;
+    });
+    return svgWrap(w, h, out, opts.title || 'رسم دائري');
+  }
+
+  var api = { bar: barChart, line: lineChart, pie: pieChart, fmt: fmt, short: short, PALETTE: PALETTE };
+  root.XC = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
 /* أدوات إكسل — واجهة الاستخدام */
 (function () {
   'use strict';
@@ -1063,7 +1471,7 @@
 
   /* ---------- المسارات ---------- */
 
-  var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare'];
+  var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare', 'pivot', 'group', 'stats', 'chart'];
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -1757,6 +2165,11 @@
 
   /* ================= التشغيل ================= */
 
+  window.__UI = {
+    $: $, esc: esc, download: download, stats: stats, previewTable: previewTable, tableFromAoA: tableFromAoA,
+    readFiles: readFiles, bindDrop: bindDrop, humanSize: humanSize, segMark: segMark, toArray: toArray
+  };
+
   window.addEventListener('hashchange', route);
   document.addEventListener('DOMContentLoaded', function () {
     initClean();
@@ -1765,6 +2178,313 @@
     initConvert();
     initCompare();
     segInit();
+    if (typeof window.XTUI_INIT === 'function') window.XTUI_INIT();
     route();
   });
+})();
+/* أدوات إكسل — واجهة التحليل: جدول محوري، تجميع، إحصاءات، رسوم. */
+(function () {
+  'use strict';
+
+  var U = window.__UI, XT = window.XT, XA = window.XA, XC = window.XC;
+  var $ = U.$;
+
+  function fmt(n) { return n === null || n === undefined ? '—' : XC.fmt(n); }
+
+  function source(prefix, onReady) {
+    var state = { parsed: null, prefix: prefix };
+
+    function rows() {
+      var sel = $(prefix + '-sheet');
+      var s = state.parsed && state.parsed.sheets[+sel.value || 0];
+      return s ? s.rows : [];
+    }
+
+    function fillCols(selectEl, withNone, noneLabel) {
+      var r = rows();
+      var header = r[0] || [];
+      var width = XT.maxWidth(r);
+      selectEl.innerHTML = '';
+      if (withNone) {
+        var o0 = document.createElement('option');
+        o0.value = '';
+        o0.textContent = noneLabel || 'بدون';
+        selectEl.appendChild(o0);
+      }
+      for (var i = 0; i < width; i++) {
+        var name = XT.toText(header[i]).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1));
+        var o = document.createElement('option');
+        o.value = i;
+        o.textContent = name;
+        selectEl.appendChild(o);
+      }
+    }
+
+    U.bindDrop(prefix + '-drop', prefix + '-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { document.getElementById(prefix + '-error').textContent = 'مش قادرين نقرا الملف ده.'; document.getElementById(prefix + '-error').style.display = 'block'; return; }
+        state.parsed = ok[0];
+        $(prefix + '-error').style.display = 'none';
+        $(prefix + '-fname').textContent = state.parsed.name;
+        $(prefix + '-fmeta').textContent = U.humanSize(state.parsed.size) + ' · ' + state.parsed.sheets.length + ' شيت';
+        $(prefix + '-drop').hidden = true;
+        $(prefix + '-filebox').style.display = 'flex';
+        var sel = $(prefix + '-sheet');
+        sel.innerHTML = state.parsed.sheets.map(function (s, i) {
+          return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+        }).join('');
+        $(prefix + '-options').hidden = false;
+        onReady(state, fillCols, rows);
+      });
+    });
+
+    $(prefix + '-sheet').addEventListener('change', function () { onReady(state, fillCols, rows); });
+    $(prefix + '-reset').addEventListener('click', function () {
+      state.parsed = null;
+      $(prefix + '-drop').hidden = false;
+      $(prefix + '-filebox').style.display = 'none';
+      $(prefix + '-options').hidden = true;
+      var res = $(prefix + '-results');
+      if (res) res.hidden = true;
+    });
+
+    return { rows: rows, state: state };
+  }
+
+  function chartKind(prefix) {
+    var r = document.querySelector('input[name="' + prefix + '-ctype"]:checked');
+    return r ? r.value : 'bar';
+  }
+
+  function drawChart(el, kind, labels, values, title) {
+    if (!labels.length) { el.innerHTML = '<p class="sub">مفيش بيانات كفاية للرسم.</p>'; return; }
+    var svg = kind === 'pie' ? XC.pie(labels, values, { title: title })
+      : kind === 'line' ? XC.line(labels, values, { title: title })
+        : XC.bar(labels, values, { title: title });
+    el.innerHTML = svg;
+  }
+
+  function downloadSvg(el, name) {
+    var svg = el.querySelector('svg');
+    if (!svg) return;
+    U.download(name + '.svg', '<?xml version="1.0" encoding="UTF-8"?>\n' + svg.outerHTML, 'image/svg+xml;charset=utf-8');
+  }
+
+  function downloadXlsx(name, aoa, sheetName) {
+    var wb = XT.wbFromSheets([{ name: sheetName || 'النتيجة', rows: aoa }]);
+    U.download(name + '.xlsx', new Uint8Array(XT.writeWorkbook(wb)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  /* ---------- جدول محوري ---------- */
+
+  function initPivot() {
+    var src = source('pv', function (state, fillCols, rows) {
+      fillCols($('pv-rows'), false);
+      fillCols($('pv-cols'), true, 'بدون (عمود واحد)');
+      fillCols($('pv-value'), false);
+    });
+    var out = null;
+
+    function render() {
+      var kind = chartKind('pv');
+      drawChart($('pv-chart'), kind, out.rowKeys, out.rowTotals.map(function (v) { return v || 0; }), 'إجمالي ' + out.rowName);
+    }
+
+    $('pv-run').addEventListener('click', function () {
+      var rows = src.rows();
+      if (!rows.length) return;
+      try {
+        out = XA.pivotTable(rows, {
+          rowIndex: +$('pv-rows').value || 0,
+          colIndex: $('pv-cols').value === '' ? null : +$('pv-cols').value,
+          valueIndex: +$('pv-value').value || 0,
+          agg: $('pv-agg').value
+        });
+      } catch (e) {
+        $('pv-error2').textContent = 'حصلت مشكلة: ' + e.message;
+        $('pv-error2').style.display = 'block';
+        return;
+      }
+      $('pv-error2').style.display = 'none';
+      var aoa = XA.pivotToAoa(out);
+      var head = '<tr><th>' + U.esc(out.rowName) + '</th>' + out.colKeys.map(function (c) { return '<th>' + U.esc(c) + '</th>'; }).join('') + '<th>الإجمالي</th></tr>';
+      var body = out.rowKeys.map(function (rk, i) {
+        return '<tr><td>' + U.esc(rk) + '</td>' + out.cells[i].map(function (v) { return '<td>' + U.esc(fmt(v)) + '</td>'; }).join('') +
+          '<td><b>' + U.esc(fmt(out.rowTotals[i])) + '</b></td></tr>';
+      }).join('');
+      var foot = '<tr><td><b>الإجمالي</b></td>' + out.colTotals.map(function (v) { return '<td><b>' + U.esc(fmt(v)) + '</b></td>'; }).join('') +
+        '<td><b>' + U.esc(fmt(out.grand)) + '</b></td></tr>';
+      $('pv-table').innerHTML = '<div class="tblwrap"><table><thead>' + head + '</thead><tbody>' + body + foot + '</tbody></table></div>';
+      $('pv-sub').textContent = out.aggLabel + ' ' + (out.valueName || '') + ' حسب ' + out.rowName +
+        (out.colName ? ' × ' + out.colName : '') + ' — عدد الصفوف في الجدول: ' + out.rowKeys.length + '، وعدد صفوف الملف: ' + out.rows + '.';
+      $('pv-results').hidden = false;
+      render();
+      window.__pvAoa = aoa;
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="pv-ctype"]'), function (r) {
+      r.addEventListener('change', function () { if (out) render(); });
+    });
+    $('pv-dl').addEventListener('click', function () {
+      if (out) downloadXlsx('جدول محوري', window.__pvAoa || XA.pivotToAoa(out), 'محوري');
+    });
+    $('pv-dlsvg').addEventListener('click', function () { downloadSvg($('pv-chart'), 'جدول-محوري'); });
+  }
+
+  /* ---------- تجميع ---------- */
+
+  function initGroup() {
+    var src = source('gp', function (state, fillCols) {
+      fillCols($('gp-key'), false);
+      fillCols($('gp-value'), true, 'بدون (عدد الصفوف بس)');
+    });
+    var out = null;
+
+    function selectedAggs() {
+      return Array.prototype.slice.call(document.querySelectorAll('input[name="gp-agg"]:checked')).map(function (i) { return i.value; });
+    }
+
+    function render() {
+      var aggs = out.aggs;
+      var values = out.groups.map(function (g) {
+        var v = g.sum !== undefined && g.sum !== null ? g.sum : g.count;
+        return v || 0;
+      });
+      drawChart($('gp-chart'), chartKind('gp'), out.groups.map(function (g) { return g.key; }), values,
+        out.aggs.indexOf('sum') >= 0 ? 'المجموع' : 'العدد');
+    }
+
+    $('gp-run').addEventListener('click', function () {
+      var rows = src.rows();
+      if (!rows.length) return;
+      var aggs = selectedAggs();
+      if (!aggs.length) { $('gp-error2').textContent = 'اختار عملية واحدة على الأقل.'; $('gp-error2').style.display = 'block'; return; }
+      try {
+        out = XA.groupBy(rows, {
+          keyIndex: +$('gp-key').value || 0,
+          valueIndex: $('gp-value').value === '' ? null : +$('gp-value').value,
+          aggs: aggs
+        });
+      } catch (e) {
+        $('gp-error2').textContent = 'حصلت مشكلة: ' + e.message;
+        $('gp-error2').style.display = 'block';
+        return;
+      }
+      $('gp-error2').style.display = 'none';
+      var head = '<tr><th>' + U.esc(out.keyName) + '</th>' + out.aggs.map(function (a) { return '<th>' + U.esc(XA.AGGS[a]) + '</th>'; }).join('') + '<th>عدد الصفوف</th></tr>';
+      var body = out.groups.map(function (g) {
+        return '<tr><td>' + U.esc(g.key) + '</td>' + out.aggs.map(function (a) { return '<td>' + U.esc(fmt(g[a])) + '</td>'; }).join('') +
+          '<td>' + g.rows + '</td></tr>';
+      }).join('');
+      var foot = '<tr><td><b>الإجمالي</b></td>' + out.aggs.map(function (a) { return '<td><b>' + U.esc(fmt(out.totals[a])) + '</b></td>'; }).join('') +
+        '<td><b>' + out.totals.rows + '</b></td></tr>';
+      $('gp-table').innerHTML = '<div class="tblwrap"><table><thead>' + head + '</thead><tbody>' + body + foot + '</tbody></table></div>';
+      $('gp-sub').textContent = 'عدد المجموعات: ' + out.groups.length + ' من ' + out.rows + ' صف — ' +
+        (out.valueName ? 'القيمة: ' + out.valueName + '، ' : '') + 'التجميع على ' + out.keyName + '.';
+      $('gp-results').hidden = false;
+      render();
+      window.__gpAoa = XA.groupToAoa(out);
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="gp-ctype"]'), function (r) {
+      r.addEventListener('change', function () { if (out) render(); });
+    });
+    $('gp-dl').addEventListener('click', function () {
+      if (out) downloadXlsx('تجميع حسب عمود', window.__gpAoa || XA.groupToAoa(out), 'تجميع');
+    });
+    $('gp-dlsvg').addEventListener('click', function () { downloadSvg($('gp-chart'), 'تجميع'); });
+  }
+
+  /* ---------- إحصاءات ---------- */
+
+  function initStats() {
+    var src = source('st', function (state, fillCols) {
+      fillCols($('st-col'), false);
+      var sel = $('st-col');
+      var o = document.createElement('option');
+      o.value = 'all';
+      o.textContent = 'كل الأعمدة';
+      sel.insertBefore(o, sel.firstChild);
+    });
+    var out = null;
+
+    $('st-run').addEventListener('click', function () {
+      var rows = src.rows();
+      if (!rows.length) return;
+      var v = $('st-col').value;
+      out = v === 'all' ? XA.allStats(rows) : [XA.columnStats(rows, +v)];
+      var head = '<tr><th>العمود</th><th>صفوف</th><th>فاضي</th><th>قيم مختلفة</th><th>قيم رقمية</th><th>مجموع</th><th>متوسط</th><th>وسيط</th><th>أصغر</th><th>أكبر</th><th>انحراف معياري</th></tr>';
+      var body = out.map(function (s) {
+        return '<tr><td><b>' + U.esc(s.name) + '</b></td><td>' + s.rows + '</td><td>' + s.blanks + '</td><td>' + s.distinct + '</td><td>' + s.numeric + '</td>' +
+          '<td>' + U.esc(fmt(s.sum)) + '</td><td>' + U.esc(fmt(s.mean)) + '</td><td>' + U.esc(fmt(s.median)) + '</td><td>' + U.esc(fmt(s.min)) + '</td><td>' + U.esc(fmt(s.max)) + '</td><td>' + U.esc(fmt(s.stdev)) + '</td></tr>';
+      }).join('');
+      $('st-table').innerHTML = '<div class="tblwrap"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+      var single = out.length === 1 ? out[0] : null;
+      if (single && single.top.length) {
+        var trs = single.top.map(function (t) {
+          return '<tr><td>' + U.esc(t.value) + '</td><td>' + t.count + '</td></tr>';
+        }).join('');
+        $('st-top').innerHTML = '<h2 style="margin-top:18px">أكتر القيم تكرارًا في «' + U.esc(single.name) + '»</h2>' +
+          '<div class="tblwrap"><table><thead><tr><th>القيمة</th><th>مرات التكرار</th></tr></thead><tbody>' + trs + '</tbody></table></div>';
+      } else {
+        $('st-top').innerHTML = '';
+      }
+      $('st-sub').textContent = out.length + ' عمود — ' + (out[0] ? out[0].rows : 0) + ' صف.';
+      $('st-results').hidden = false;
+      window.__stAoa = XA.statsToAoa(out);
+    });
+
+    $('st-dl').addEventListener('click', function () {
+      if (out) downloadXlsx('إحصاءات', window.__stAoa || XA.statsToAoa(out), 'إحصاءات');
+    });
+  }
+
+  /* ---------- رسوم بيانية ---------- */
+
+  function initChart() {
+    var src = source('ch', function (state, fillCols) {
+      fillCols($('ch-cat'), false);
+      fillCols($('ch-value'), false);
+    });
+    var last = null;
+
+    function render() {
+      if (!last) return;
+      drawChart($('ch-canvas'), chartKind('ch'), last.labels, last.values, last.title);
+    }
+
+    $('ch-run').addEventListener('click', function () {
+      var rows = src.rows();
+      if (!rows.length) return;
+      var agg = $('ch-agg').value;
+      var limit = +$('ch-limit').value || 15;
+      var res = XA.groupBy(rows, { keyIndex: +$('ch-cat').value || 0, valueIndex: +$('ch-value').value || 0, aggs: [agg] });
+      var list = res.groups.slice(0, limit);
+      last = {
+        labels: list.map(function (g) { return g.key; }),
+        values: list.map(function (g) { return (g[agg] === undefined || g[agg] === null) ? 0 : g[agg]; }),
+        title: XA.AGGS[agg] + ' ' + res.valueName + ' حسب ' + res.keyName
+      };
+      render();
+      var head = '<tr><th>' + U.esc(res.keyName) + '</th><th>' + U.esc(XA.AGGS[agg]) + '</th><th>عدد الصفوف</th></tr>';
+      var body = list.map(function (g) {
+        return '<tr><td>' + U.esc(g.key) + '</td><td>' + U.esc(fmt(g[agg])) + '</td><td>' + g.rows + '</td></tr>';
+      }).join('');
+      $('ch-table').innerHTML = '<div class="tblwrap"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+      $('ch-sub').textContent = last.title + ' — ' + list.length + ' تصنيف من ' + res.groups.length + '.';
+      $('ch-results').hidden = false;
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="ch-ctype"]'), function (r) {
+      r.addEventListener('change', render);
+    });
+    $('ch-dlsvg').addEventListener('click', function () { downloadSvg($('ch-canvas'), 'رسم-بياني'); });
+  }
+
+  window.XTUI_INIT = function () {
+    initPivot();
+    initGroup();
+    initStats();
+    initChart();
+  };
 })();

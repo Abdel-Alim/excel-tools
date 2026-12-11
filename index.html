@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div class="wrap">
@@ -30,6 +30,10 @@
     <a href="#/split" data-route="split">تقسيم</a>
     <a href="#/convert" data-route="convert">تحويل</a>
     <a href="#/compare" data-route="compare">مقارنة</a>
+    <a href="#/pivot" data-route="pivot">محوري</a>
+    <a href="#/group" data-route="group">تجميع</a>
+    <a href="#/stats" data-route="stats">إحصاءات</a>
+    <a href="#/chart" data-route="chart">رسوم</a>
   </nav>
 
   <main>
@@ -86,14 +90,14 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">4. تحليل <span class="gcount">لسه — قريب</span></h2>
+      <h2 class="gh">4. تحليل <span class="gcount">3 شغالة من 6</span></h2>
       <div class="tools">
-        <div class="tool-card soon"><div class="t">جدول محوري <span class="pill">قريب</span></div>
-          <div class="d">صفوف وأعمدة وقيمة، ومجموع أو متوسط أو عدد.</div></div>
-        <div class="tool-card soon"><div class="t">تجميع حسب عمود <span class="pill">قريب</span></div>
-          <div class="d">إحصاءات لكل مجموعة في جدول واحد.</div></div>
-        <div class="tool-card soon"><div class="t">إحصاءات <span class="pill">قريب</span></div>
-          <div class="d">مجموع، متوسط، وسيط، أكبر وأصغر، عدد، وتكرار القيم.</div></div>
+        <a class="tool-card" href="#/pivot"><div class="t">جدول محوري <span class="pill live">شغالة</span></div>
+          <div class="d">صفوف وأعمدة وقيمة، ومجموع أو متوسط أو عدد، مع إجماليات ورسم.</div></a>
+        <a class="tool-card" href="#/group"><div class="t">تجميع حسب عمود <span class="pill live">شغالة</span></div>
+          <div class="d">مجموع/عدد/متوسط/أكبر/أصغر لكل مجموعة، في جدول واحد ورسم.</div></a>
+        <a class="tool-card" href="#/stats"><div class="t">إحصاءات <span class="pill live">شغالة</span></div>
+          <div class="d">مجموع، متوسط، وسيط، أكبر وأصغر، عدد، فاضي، وانحراف معياري لكل عمود.</div></a>
         <div class="tool-card soon"><div class="t">تصفية وفرز <span class="pill">قريب</span></div>
           <div class="d">فلترة الصفوف وترتيبها قبل أي تحليل.</div></div>
         <div class="tool-card soon"><div class="t">بديل VLOOKUP <span class="pill">قريب</span></div>
@@ -104,10 +108,10 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">5. عرض <span class="gcount">لسه — قريب</span></h2>
+      <h2 class="gh">5. عرض <span class="gcount">1 شغالة من 4</span></h2>
       <div class="tools">
-        <div class="tool-card soon"><div class="t">رسوم بيانية <span class="pill">قريب</span></div>
-          <div class="d">أعمدة أو خط من نتيجة التحليل، من غير أي مكتبة خارجية.</div></div>
+        <a class="tool-card" href="#/chart"><div class="t">رسوم بيانية <span class="pill live">شغالة</span></div>
+          <div class="d">أعمدة أو خط أو دائري من بياناتك، رسم SVG جوه الصفحة من غير أي مكتبة.</div></a>
         <div class="tool-card soon"><div class="t">لوحة مؤشرات <span class="pill">قريب</span></div>
           <div class="d">أرقام أساسية ورسوم في صفحة واحدة.</div></div>
         <div class="tool-card soon"><div class="t">تنسيق شرطي <span class="pill">قريب</span></div>
@@ -459,6 +463,191 @@
       <div class="note" id="cp-note" hidden></div>
     </section>
   </section>
+  <!-- ================= جدول محوري ================= -->
+  <section class="view" id="view-pivot" hidden>
+    <div class="tool-head"><h1>جدول محوري</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">اختار صفوف وأعمدة وقيمة، والأداة تعمل الجدول بالمجموع أو المتوسط أو العدد.</p>
+    <section class="card">
+      <div id="pv-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div>
+        <div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="pv-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="pv-filebox" class="filebox">
+        <div><div class="name" id="pv-fname"></div><div class="meta" id="pv-fmeta"></div></div>
+        <button class="btn ghost" id="pv-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="pv-error"></div>
+    </section>
+    <section class="card" id="pv-options" hidden>
+      <h2>إعدادات الجدول</h2>
+      <div class="field"><label for="pv-sheet">الشيت</label><select id="pv-sheet"></select></div>
+      <div class="two">
+        <div class="field"><label for="pv-rows">الصفوف (التصنيف الأساسي)</label><select id="pv-rows"></select></div>
+        <div class="field"><label for="pv-cols">الأعمدة (تصنيف فرعي)</label><select id="pv-cols"></select>
+          <div class="why">اختر «بدون» لو عايز عمود واحد بالإجماليات بس.</div></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="pv-value">القيمة</label><select id="pv-value"></select></div>
+        <div class="field"><label for="pv-agg">العملية</label><select id="pv-agg"><option value="sum">مجموع</option><option value="avg">متوسط</option><option value="count">عدد</option><option value="max">أكبر</option><option value="min">أصغر</option><option value="distinct">قيم مختلفة</option></select></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="pv-run" type="button">احسب</button></div>
+      <div class="err" id="pv-error2"></div>
+    </section>
+    <section class="card" id="pv-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="pv-sub"></p>
+      <div id="pv-table"></div>
+      <div class="field"><label>رسم من إجماليات الصفوف</label>
+        <div class="seg">
+          <label><input type="radio" name="pv-ctype" value="bar" checked> أعمدة</label>
+          <label><input type="radio" name="pv-ctype" value="line"> خط</label>
+          <label><input type="radio" name="pv-ctype" value="pie"> دائري</label>
+        </div></div>
+      <div class="chartbox" id="pv-chart"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="pv-dl" type="button">تنزيل الجدول (.xlsx)</button>
+        <button class="btn ghost" id="pv-dlsvg" type="button">تنزيل الرسم (SVG)</button>
+      </div>
+    </section>
+  </section>
+
+  <!-- ================= تجميع حسب عمود ================= -->
+  <section class="view" id="view-group" hidden>
+    <div class="tool-head"><h1>تجميع حسب عمود</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">كل قيمة في العمود بتعمل مجموعة، ومعاها المجموع أو المتوسط أو العدد.</p>
+    <section class="card">
+      <div id="gp-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div>
+        <div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="gp-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="gp-filebox" class="filebox">
+        <div><div class="name" id="gp-fname"></div><div class="meta" id="gp-fmeta"></div></div>
+        <button class="btn ghost" id="gp-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="gp-error"></div>
+    </section>
+    <section class="card" id="gp-options" hidden>
+      <h2>إعدادات التجميع</h2>
+      <div class="field"><label for="gp-sheet">الشيت</label><select id="gp-sheet"></select></div>
+      <div class="two">
+        <div class="field"><label for="gp-key">عمود التجميع</label><select id="gp-key"></select></div>
+        <div class="field"><label for="gp-value">عمود القيمة</label><select id="gp-value"></select></div>
+      </div>
+      <div class="field"><label>العمليات المطلوبة</label>
+        <div class="seg">
+          <label><input type="checkbox" name="gp-agg" value="sum" checked> مجموع</label>
+          <label><input type="checkbox" name="gp-agg" value="count" checked> عدد</label>
+          <label><input type="checkbox" name="gp-agg" value="avg" checked> متوسط</label>
+          <label><input type="checkbox" name="gp-agg" value="max"> أكبر</label>
+          <label><input type="checkbox" name="gp-agg" value="min"> أصغر</label>
+          <label><input type="checkbox" name="gp-agg" value="distinct"> قيم مختلفة</label>
+        </div></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="gp-run" type="button">جمّع</button></div>
+      <div class="err" id="gp-error2"></div>
+    </section>
+    <section class="card" id="gp-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="gp-sub"></p>
+      <div id="gp-table"></div>
+      <div class="field"><label>رسم من المجموعات</label>
+        <div class="seg">
+          <label><input type="radio" name="gp-ctype" value="bar" checked> أعمدة</label>
+          <label><input type="radio" name="gp-ctype" value="line"> خط</label>
+          <label><input type="radio" name="gp-ctype" value="pie"> دائري</label>
+        </div></div>
+      <div class="chartbox" id="gp-chart"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="gp-dl" type="button">تنزيل الجدول (.xlsx)</button>
+        <button class="btn ghost" id="gp-dlsvg" type="button">تنزيل الرسم (SVG)</button>
+      </div>
+    </section>
+  </section>
+
+  <!-- ================= إحصاءات ================= -->
+  <section class="view" id="view-stats" hidden>
+    <div class="tool-head"><h1>إحصاءات عمود</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">مجموع، متوسط، وسيط، أصغر وأكبر، عدد، فاضي، وقيم مختلفة — لكل عمود.</p>
+    <section class="card">
+      <div id="st-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div>
+        <div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="st-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="st-filebox" class="filebox">
+        <div><div class="name" id="st-fname"></div><div class="meta" id="st-fmeta"></div></div>
+        <button class="btn ghost" id="st-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="st-error"></div>
+    </section>
+    <section class="card" id="st-options" hidden>
+      <h2>إعدادات الإحصاء</h2>
+      <div class="field"><label for="st-sheet">الشيت</label><select id="st-sheet"></select></div>
+      <div class="field"><label for="st-col">العمود</label><select id="st-col"></select>
+        <div class="why">«كل الأعمدة» بيعمل جدول إحصاءات كامل للملف.</div></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="st-run" type="button">احسب</button></div>
+      <div class="err" id="st-error2"></div>
+    </section>
+    <section class="card" id="st-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="st-sub"></p>
+      <div id="st-table"></div>
+      <div id="st-top"></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="st-dl" type="button">تنزيل الإحصاءات (.xlsx)</button></div>
+    </section>
+  </section>
+
+  <!-- ================= رسوم بيانية ================= -->
+  <section class="view" id="view-chart" hidden>
+    <div class="tool-head"><h1>رسوم بيانية</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">اختار تصنيف وقيمة، واعمل رسم أعمدة أو خط أو دائري — الرسم جوه الصفحة ومن غير أي مكتبة خارجية.</p>
+    <section class="card">
+      <div id="ch-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div>
+        <div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="ch-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="ch-filebox" class="filebox">
+        <div><div class="name" id="ch-fname"></div><div class="meta" id="ch-fmeta"></div></div>
+        <button class="btn ghost" id="ch-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="ch-error"></div>
+    </section>
+    <section class="card" id="ch-options" hidden>
+      <h2>إعدادات الرسم</h2>
+      <div class="field"><label for="ch-sheet">الشيت</label><select id="ch-sheet"></select></div>
+      <div class="two">
+        <div class="field"><label for="ch-cat">التصنيف (المحور الأفقي)</label><select id="ch-cat"></select></div>
+        <div class="field"><label for="ch-value">القيمة</label><select id="ch-value"></select></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="ch-agg">العملية</label><select id="ch-agg"><option value="sum">مجموع</option><option value="avg">متوسط</option><option value="count">عدد</option><option value="max">أكبر</option><option value="min">أصغر</option><option value="distinct">قيم مختلفة</option></select></div>
+        <div class="field"><label for="ch-limit">أكبر عدد تصنيفات</label>
+          <select id="ch-limit"><option value="10">10</option><option value="15" selected>15</option><option value="25">25</option><option value="50">50</option></select></div>
+      </div>
+      <div class="field"><label>نوع الرسم</label>
+        <div class="seg">
+          <label><input type="radio" name="ch-ctype" value="bar" checked> أعمدة</label>
+          <label><input type="radio" name="ch-ctype" value="line"> خط</label>
+          <label><input type="radio" name="ch-ctype" value="pie"> دائري</label>
+        </div></div>
+      <div class="chartbox" id="ch-chart"></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="ch-run" type="button">اعمل الرسم</button></div>
+      <div class="err" id="ch-error2"></div>
+    </section>
+    <section class="card" id="ch-results" hidden>
+      <h2>الرسم</h2>
+      <p class="sub" id="ch-sub"></p>
+      <div class="chartbox" id="ch-canvas"></div>
+      <div id="ch-table"></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="ch-dlsvg" type="button">تنزيل الرسم (SVG)</button></div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -468,6 +657,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
