@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div class="wrap">
@@ -153,14 +153,14 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">8. صيغ ومعادلات <span class="gcount">لسه — قريب</span></h2>
+      <h2 class="gh">8. صيغ ومعادلات <span class="gcount">3 شغالة من 3</span></h2>
       <div class="tools">
-        <div class="tool-card soon"><div class="t">مولّد معادلات جاهزة <span class="pill">قريب</span></div>
-          <div class="d">VLOOKUP وSUMIF وINDEX-MATCH وغيرهم، بمجرد اختيار الأعمدة.</div></div>
-        <div class="tool-card soon"><div class="t">تحويل المعادلات لقيم <span class="pill">قريب</span></div>
-          <div class="d">نسخة من الملف بالنتايج بس، من غير معادلات.</div></div>
-        <div class="tool-card soon"><div class="t">شرح معادلة بالعربي <span class="pill">قريب</span></div>
-          <div class="d">تلزق معادلة، تطلع لك شرح كل جزء منها.</div></div>
+        <a class="tool-card" href="#/fgen"><div class="t">مولّد معادلات جاهزة <span class="pill live">شغالة</span></div>
+          <div class="d">VLOOKUP وSUMIF وINDEX-MATCH وغيرهم، بمجرد اختيار الأعمدة.</div></a>
+        <a class="tool-card" href="#/fvalues"><div class="t">تحويل المعادلات لقيم <span class="pill live">شغالة</span></div>
+          <div class="d">نسخة من الملف بالنتايج بس، من غير معادلات.</div></a>
+        <a class="tool-card" href="#/fexplain"><div class="t">شرح معادلة بالعربي <span class="pill live">شغالة</span></div>
+          <div class="d">تلزق معادلة، تطلع لك شرح كل جزء منها.</div></a>
       </div>
     </div>
 
@@ -1085,6 +1085,83 @@
       <div class="row" style="margin-top:16px"><button class="btn" id="rw-dl" type="button">تنزيل Excel (.xlsx)</button></div>
     </section>
   </section>
+
+  <!-- ================= صيغ ومعادلات (3 أوضاع) ================= -->
+  <section class="view" id="view-formulas" hidden>
+    <div class="tool-head"><h1 id="fm-title">مولّد معادلات جاهزة</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title" id="fm-sub"></p>
+
+    <section class="card" id="fm-fileblock">
+      <div id="fm-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div><div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="fm-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="fm-filebox" class="filebox">
+        <div><div class="name" id="fm-fname"></div><div class="meta" id="fm-fmeta"></div></div>
+        <button class="btn ghost" id="fm-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="fm-error"></div>
+    </section>
+
+    <section class="card" id="fm-options" hidden>
+      <h2>الإعدادات</h2>
+      <div class="field"><label for="fm-sheet">الشيت</label><select id="fm-sheet"></select></div>
+
+      <div id="fm-fgen-block">
+        <div class="field"><label for="fm-kind">نوع المعادلة</label><select id="fm-kind">
+          <option value="vlookup">VLOOKUP — دوّر على قيمة وهات حاجة من صفها</option>
+          <option value="indexmatch">INDEX + MATCH — بديل VLOOKUP</option>
+          <option value="sumif">SUMIF — اجمع بشرط</option>
+          <option value="countif">COUNTIF — عدّ بشرط</option>
+          <option value="ifthen">IF — لو الشرط صح</option>
+        </select></div>
+        <div id="fm-fields"></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="fm-gen" type="button">طلّع المعادلة</button></div>
+      </div>
+
+      <div id="fm-fvalues-block" hidden>
+        <p class="sub" style="margin:0 0 10px">بياخد القيم اللي الإكسل حسبها وقت الحفظ ويكتبها كأرقام ونصوص، فالمعادلات تختفي والقيم تفضل.</p>
+        <div class="row"><button class="btn" id="fm-toValues" type="button">حوّل القيم</button></div>
+      </div>
+
+      <div class="err" id="fm-error2"></div>
+    </section>
+
+    <section class="card" id="fm-explain-block" hidden>
+      <h2>المعادلة</h2>
+      <div class="field"><label for="fm-formulaInput">الصق المعادلة هنا</label>
+        <textarea id="fm-formulaInput" rows="3" dir="ltr" placeholder="=SUMIF($B$2:$B$100,&quot;مبيعات&quot;,$C$2:$C$100)"></textarea></div>
+      <div class="row"><button class="btn" id="fm-explain" type="button">اشرحها</button></div>
+      <div class="err" id="fm-error3"></div>
+    </section>
+
+    <section class="card" id="fm-results" hidden>
+      <h2>النتيجة</h2>
+
+      <div id="fm-fgen-res">
+        <div class="preview" style="padding:14px"><code id="fm-formula" style="font-size:1.02rem;direction:ltr;display:block;word-break:break-all"></code></div>
+        <p class="sub" id="fm-what"></p>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" id="fm-copy" type="button">انسخ المعادلة</button>
+          <button class="btn ghost" id="fm-dl" type="button">تنزيل الملف بالمعادلة</button>
+        </div>
+      </div>
+
+      <div id="fm-fvalues-res" hidden>
+        <div class="stats" id="fm-vstats"></div>
+        <p class="sub" id="fm-vsub"></p>
+        <div class="preview" id="fm-vpreview"></div>
+        <div class="row" style="margin-top:14px"><button class="btn" id="fm-vdl" type="button">تنزيل القيم (.xlsx)</button></div>
+      </div>
+
+      <div id="fm-explain-res" hidden>
+        <p class="sub" id="fm-summary"></p>
+        <div id="fm-parts"></div>
+        <div id="fm-warns"></div>
+      </div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -1094,6 +1171,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

@@ -1923,6 +1923,239 @@
   root.XTRW = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — صيغ ومعادلات: مولّد معادلات، تحويل المعادلات لقيم، شرح معادلة بالعربي. */
+(function (root) {
+  'use strict';
+
+  var XT = root.XT || (typeof require === 'function' ? require('./core-tools.js') : null);
+
+  function text(v) { return XT.toText(v); }
+  function colLetter(i) {
+    var s = '';
+    i = i + 1;
+    while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); }
+    return s;
+  }
+  function q(sheet) {
+    var n = text(sheet);
+    return /^[A-Za-z0-9_\u0621-\u064A]+$/.test(n) ? n : "'" + n.replace(/'/g, "''") + "'";
+  }
+
+  /* ---------- 1) مولّد المعادلات ---------- */
+
+  var KINDS = {
+    vlookup: {
+      name: 'VLOOKUP — دوّر على قيمة وهات حاجة من صفها',
+      fields: ['valueCol', 'lookupSheet', 'keyCol', 'returnCol', 'lastRow'],
+      build: function (s) {
+        var r = s.row || 2;
+        return '=VLOOKUP(' + s.valueRef + ',' + s.lookupRef + ',' + s.returnIdx + ',FALSE)';
+      }
+    },
+    sumif: {
+      name: 'SUMIF — اجمع بشرط',
+      fields: ['criteriaCol', 'sumCol', 'criteria', 'lastRow']
+    },
+    countif: {
+      name: 'COUNTIF — عدّ بشرط',
+      fields: ['criteriaCol', 'criteria', 'lastRow']
+    },
+    indexmatch: {
+      name: 'INDEX + MATCH — بديل VLOOKUP',
+      fields: ['valueCol', 'lookupSheet', 'keyCol', 'returnCol', 'lastRow']
+    },
+    ifthen: {
+      name: 'IF — لو الشرط صح',
+      fields: ['testCol', 'op', 'value', 'thenText', 'elseText']
+    }
+  };
+
+  function buildFormula(kind, o) {
+    o = o || {};
+    var row = o.row || 2;
+    var lastRow = Math.max(row + 1, +o.lastRow || 100);
+    var sheet = o.sheet || 'الشيت';
+    var col = function (i) { return colLetter(+i || 0); };
+    var range = function (i) { return '$' + col(i) + '$' + row + ':$' + col(i) + '$' + lastRow; };
+    var cell = function (i) { return '$' + col(i) + row; };
+    var lit = function (v) { return '"' + text(v).replace(/"/g, '""') + '"'; };
+
+    if (kind === 'vlookup') {
+      var vf = 'VLOOKUP(' + cell(o.valueCol) + ',' + q(sheet) + '!$' + col(o.keyCol) + '$' + row + ':$' + col(o.returnCol) + '$' + lastRow + ',' + (+o.returnCol - +o.keyCol + 1) + ',FALSE)';
+      return {
+        formula: '=' + vf,
+        what: 'بتدوّر على قيمة ' + cell(o.valueCol) + ' جوه عمود ' + col(o.keyCol) + ' في شيت «' + sheet + '»، وتجيب اللي في نفس الصف من عمود ' + col(o.returnCol) + '.',
+        note: 'لو مالقاش القيمة بيرجع #N/A. اكتبها في الصف ' + row + ' واسحبها لتحت.'
+      };
+    }
+    if (kind === 'sumif') {
+      return {
+        formula: '=SUMIF(' + range(o.criteriaCol) + ',' + lit(o.criteria) + ',' + range(o.sumCol) + ')',
+        what: 'بتجمع كل اللي في عمود ' + col(o.sumCol) + ' بس في الصفوف اللي عمود ' + col(o.criteriaCol) + ' فيها «' + text(o.criteria) + '».',
+        note: 'لو عايز أكتر من شرط استخدم SUMIFS.'
+      };
+    }
+    if (kind === 'countif') {
+      return {
+        formula: '=COUNTIF(' + range(o.criteriaCol) + ',' + lit(o.criteria) + ')',
+        what: 'بتعدّ الصفوف اللي في عمود ' + col(o.criteriaCol) + ' فيها «' + text(o.criteria) + '».',
+        note: 'لو عايز تعدّ خلايا فاضية استخدم ""، ولو عايز «أكبر من 100» اكتب ">100".'
+      };
+    }
+    if (kind === 'indexmatch') {
+      return {
+        formula: '=INDEX(' + q(sheet) + '!$' + col(o.returnCol) + '$' + row + ':$' + col(o.returnCol) + '$' + lastRow + ',MATCH(' + cell(o.valueCol) + ',' + q(sheet) + '!$' + col(o.keyCol) + '$' + row + ':$' + col(o.keyCol) + '$' + lastRow + ',0))',
+        what: 'بتلاقي مكان قيمة ' + cell(o.valueCol) + ' في عمود ' + col(o.keyCol) + '، وترجّع اللي في نفس الصف من عمود ' + col(o.returnCol) + ' — بتشتغل حتى لو عمود البحث مش أول عمود.',
+        note: 'أسرع من VLOOKUP في الملفات الكبيرة، ومش بتتأثر لو زوّدت أعمدة.'
+      };
+    }
+    if (kind === 'ifthen') {
+      var op = o.op || '>=';
+      var val = text(o.value || '0');
+      var numeric = /^-?\d+(\.\d+)?$/.test(val);
+      return {
+        formula: '=IF(' + cell(o.testCol) + op + (numeric ? val : lit(val)) + ',' + lit(o.thenText || 'تمام') + ',' + lit(o.elseText || 'لأ') + ')',
+        what: 'بتقول: لو ' + cell(o.testCol) + ' ' + op + ' ' + val + ' اكتب «' + text(o.thenText || 'تمام') + '»، غير كده اكتب «' + text(o.elseText || 'لأ') + '».',
+        note: 'ممكن تحط معادلة تانية مكان النص، زي SUM أو VLOOKUP.'
+      };
+    }
+    return null;
+  }
+
+  /* ---------- 2) تحويل المعادلات لقيم ---------- */
+
+  function scanFormulas(wb) {
+    var total = 0, missing = 0, sheets = [];
+    (wb.SheetNames || []).forEach(function (nm) {
+      var ws = wb.Sheets[nm];
+      var count = 0;
+      Object.keys(ws || {}).forEach(function (addr) {
+        if (addr.charAt(0) === '!') return;
+        var c = ws[addr];
+        if (c && c.f) {
+          count++; total++;
+          if (c.v === undefined || c.v === null) missing++;
+        }
+      });
+      if (count) sheets.push({ name: nm, count: count });
+    });
+    return { total: total, missing: missing, sheets: sheets };
+  }
+
+  function formulasToValues(parsed) {
+    var wb = parsed.wb;
+    var scan = scanFormulas(wb);
+    var sheets = (parsed.sheets || []).map(function (s) {
+      return { name: s.name, rows: s.rows.map(function (r) { return (r || []).slice(); }) };
+    });
+    return { sheets: sheets, report: scan };
+  }
+
+  /* ---------- 3) شرح معادلة ---------- */
+
+  var FUNCS = {
+    SUM: 'جمع الأرقام', SUMIF: 'جمع بشرط واحد', SUMIFS: 'جمع بأكتر من شرط',
+    AVERAGE: 'المتوسط', AVERAGEIF: 'متوسط بشرط', COUNT: 'عدّ الخلايا اللي فيها أرقام',
+    COUNTA: 'عدّ الخلايا اللي مش فاضية', COUNTIF: 'عدّ بشرط', COUNTIFS: 'عدّ بأكتر من شرط',
+    MAX: 'أكبر قيمة', MIN: 'أصغر قيمة', MEDIAN: 'الوسيط', LARGE: 'تاني أكبر قيمة وأخواتها',
+    IF: 'لو الشرط صح اعمل حاجة، غير كده اعمل حاجة تانية', IFERROR: 'لو حصل خطأ اعرض بديل',
+    IFNA: 'لو مفيش نتيجة اعرض بديل', AND: 'كل الشروط لازم تتحقق', OR: 'أي شرط يتحقق يكفي',
+    NOT: 'يعكس الشرط', VLOOKUP: 'دوّر في أول عمود وهات قيمة من نفس الصف',
+    HLOOKUP: 'نفس VLOOKUP بس بالعرض', XLOOKUP: 'دوّر وهات من أي اتجاه (إصدارات جديدة)',
+    INDEX: 'هات الخلية اللي في ترتيب معين من نطاق', MATCH: 'هات ترتيب قيمة جوه نطاق',
+    ROUND: 'تقريب لعدد منازل', ROUNDUP: 'تقريب لفوق', ROUNDDOWN: 'تقريب لتحت',
+    INT: 'الجزء الصحيح من الرقم', ABS: 'القيمة المطلقة من غير سالب',
+    TEXT: 'تحويل الرقم لنص بشكل معين', VALUE: 'تحويل النص لرقم',
+    LEFT: 'أول حروف من الشمال', RIGHT: 'آخر حروف من اليمين', MID: 'حروف من النص في نصه',
+    LEN: 'عدد حروف النص', TRIM: 'شيل المسافات الزايدة', UPPER: 'حروف كابيتال',
+    LOWER: 'حروف سمول', PROPER: 'أول حرف من كل كلمة كابيتال',
+    CONCAT: 'لزق نصوص', CONCATENATE: 'لزق نصوص', TEXTJOIN: 'لزق نصوص بفاصل',
+    SUBSTITUTE: 'استبدل نص بنص', REPLACE: 'استبدل حروف في مكان معين',
+    TODAY: 'تاريخ النهاردة', NOW: 'التاريخ والوقت دلوقتي', DATE: 'تكوين تاريخ من سنة وشهر ويوم',
+    YEAR: 'السنة', MONTH: 'الشهر', DAY: 'اليوم', DATEDIF: 'الفرق بين تاريخين',
+    EOMONTH: 'آخر يوم في الشهر', NETWORKDAYS: 'عدد أيام العمل',
+    SUMPRODUCT: 'ضرب صفوف في صفوف وجمع الناتج', UNIQUE: 'القيم الفريدة بس',
+    FILTER: 'صفوف مطابقة لشرط', SORT: 'ترتيب النتائج', SEQUENCE: 'أرقام متسلسلة',
+    HSTACK: 'لزق نطاقات بالعرض', VSTACK: 'لزق نطاقات بالطول', LET: 'تسمية قيم جوه المعادلة'
+  };
+
+  function explainRange(tok) {
+    var m = tok.replace(/\$/g, '').match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
+    if (!m) return null;
+    return 'نطاق من ' + m[1].toUpperCase() + m[2] + ' لـ ' + m[3].toUpperCase() + m[4];
+  }
+
+  function explainCell(tok) {
+    var m = tok.replace(/\$/g, '').match(/^([A-Z]+)(\d+)$/i);
+    if (!m) return null;
+    return 'خلية ' + m[1].toUpperCase() + m[2];
+  }
+
+  function explainFormula(input) {
+    var raw = text(input).trim();
+    var f = raw.replace(/^=/, '');
+    if (!f) return { parts: [], summary: '', functions: [], error: 'اكتب معادلة الأول.' };
+    if (f.charAt(0) === '=') f = f.slice(1);
+
+    var funcs = [];
+    var reFn = /([A-Z][A-Z0-9._]*)\s*\(/gi, m;
+    while ((m = reFn.exec(f))) {
+      var nm = m[1].toUpperCase();
+      if (funcs.indexOf(nm) < 0) funcs.push(nm);
+    }
+
+    var parts = [];
+    var reTok = /("[^"]*"|'[^']*'!|[A-Z]{1,3}\d+(?::[A-Z]{1,3}\d+)?|\$[A-Z]{1,3}\$\d+(?::\$[A-Z]{1,3}\$\d+)?|\d+(?:\.\d+)?|<>|>=|<=|[-+*\/^&<>=%])/g;
+    var seen = {};
+    while ((m = reTok.exec(f))) {
+      var tok = m[1];
+      if (seen[tok]) continue;
+      seen[tok] = 1;
+      var label = null, kind = 'other';
+      if (tok.charAt(0) === '"') { label = 'نص ثابت: ' + tok.slice(1, -1); kind = 'text'; }
+      else if (/!$/.test(tok)) { label = 'اسم شيت'; kind = 'sheet'; }
+      else if (explainRange(tok)) { label = explainRange(tok); kind = 'range'; }
+      else if (explainCell(tok)) { label = explainCell(tok); kind = 'cell'; }
+      else if (/^\d/.test(tok)) { label = 'رقم ' + tok; kind = 'number'; }
+      else if (/^(<>|>=|<=|[-+*\/^&<>=%])$/.test(tok)) {
+        var ops = { '<>': 'مش يساوي', '>=': 'أكبر من أو يساوي', '<=': 'أصغر من أو يساوي', '-': 'ناقص', '+': 'زائد', '*': 'ضرب', '/': 'قسمة', '^': 'أس', '&': 'لزق نصوص', '<': 'أصغر من', '>': 'أكبر من', '=': 'يساوي', '%': 'نسبة مئوية' };
+        label = 'علامة ' + tok + ' = ' + ops[tok]; kind = 'op';
+      }
+      if (label) parts.push({ token: tok, kind: kind, label: label });
+    }
+
+    var funcParts = funcs.map(function (nm) {
+      return { token: nm, kind: 'func', label: FUNCS[nm] || 'دالة' };
+    });
+
+    var summary = '';
+    if (funcs.length) {
+      summary = 'المعادلة بتستخدم ' + funcs.length + ' دالة: ' + funcs.map(function (nm) { return nm + ' (' + (FUNCS[nm] || 'دالة') + ')'; }).join('، ') + '.';
+      var ranges = parts.filter(function (p) { return p.kind === 'range'; }).map(function (p) { return p.label; });
+      if (ranges.length) summary += ' وبتشتغل على ' + ranges.join('، ') + '.';
+    } else {
+      summary = 'دي معادلة حسابية بسيطة من غير دوال.';
+    }
+
+    var errs = [];
+    var opens = (f.match(/\(/g) || []).length, closes = (f.match(/\)/g) || []).length;
+    if (opens !== closes) errs.push('عدد الأقواس مش متساوي (' + opens + ' فتح و' + closes + ' قفل) — ده سبب شائع لخطأ المعادلة.');
+    if (/[،؛]/.test(f)) errs.push('في فاصلة عربية جوه المعادلة — لازم فاصلة إنجليزيزة (,) أو فاصلة منقوطة (;) حسب إعدادات الإكسل عندك.');
+    if (funcs.length && funcs.some(function (nm) { return !FUNCS[nm]; })) {
+      errs.push('في دالة مش معروفة هنا: ' + funcs.filter(function (nm) { return !FUNCS[nm]; }).join('، ') + ' — اتأكد من اسمها أو إن نسخة الإكسل عندك بتدعمها.');
+    }
+
+    return { parts: funcParts.concat(parts), summary: summary, functions: funcs, warnings: errs };
+  }
+
+  var api = {
+    KINDS: KINDS, buildFormula: buildFormula, colLetter: colLetter,
+    scanFormulas: scanFormulas, formulasToValues: formulasToValues,
+    explainFormula: explainFormula, FUNCS: FUNCS
+  };
+  root.XTFM = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
 /* رسوم بيانية SVG بدون أي مكتبة خارجية — كلها نص جوه الصفحة. */
 (function (root) {
   'use strict';
@@ -2201,11 +2434,13 @@
     'splitcol', 'joincols', 'types', 'dates', 'mergesheets', 'extract', 'print', 'comparesheets',
     'filter', 'lookup', 'freq', 'dash', 'cond', 'summary',
     'textclean', 'hamza', 'mojibake', 'names', 'tashkeel',
-    'transpose', 'unpivot', 'fillcells', 'splitrows'];
+    'transpose', 'unpivot', 'fillcells', 'splitrows',
+    'fgen', 'fvalues', 'fexplain'];
   var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns', mergesheets: 'sheets', extract: 'sheets',
     filter: 'extra', lookup: 'extra', freq: 'extra', dash: 'extra', cond: 'extra', summary: 'extra',
     textclean: 'text', hamza: 'text', mojibake: 'text', names: 'text', tashkeel: 'text',
-    transpose: 'rows', unpivot: 'rows', fillcells: 'rows', splitrows: 'rows' };
+    transpose: 'rows', unpivot: 'rows', fillcells: 'rows', splitrows: 'rows',
+    fgen: 'formulas', fvalues: 'formulas', fexplain: 'formulas' };
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -2223,6 +2458,7 @@
     if (VIEW_MAP[h] === 'extra' && typeof window.XTEX_MODE === 'function') window.XTEX_MODE(h);
     if (VIEW_MAP[h] === 'text' && typeof window.XTTX_MODE === 'function') window.XTTX_MODE(h);
     if (VIEW_MAP[h] === 'rows' && typeof window.XTRW_MODE === 'function') window.XTRW_MODE(h);
+    if (VIEW_MAP[h] === 'formulas' && typeof window.XTFM_MODE === 'function') window.XTFM_MODE(h);
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
       var r = a.getAttribute('data-route');
       if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -2923,6 +3159,7 @@
     if (typeof window.XTUI_INIT4 === 'function') window.XTUI_INIT4();
     if (typeof window.XTUI_INIT5 === 'function') window.XTUI_INIT5();
     if (typeof window.XTUI_INIT6 === 'function') window.XTUI_INIT6();
+    if (typeof window.XTUI_INIT7 === 'function') window.XTUI_INIT7();
     route();
   });
 })();
@@ -4207,4 +4444,218 @@
 
   window.XTUI_INIT6 = function () { init(); };
   window.XTRW_MODE = applyMode;
+})();
+/* أدوات إكسل — واجهة صيغ ومعادلات: مولّد معادلات، تحويل المعادلات لقيم، شرح معادلة. */
+(function () {
+  'use strict';
+  var U = window.__UI, XT = window.XT, XTFM = window.XTFM;
+  var $ = U.$;
+
+  var MODES = {
+    fgen: { title: 'مولّد معادلات جاهزة', sub: 'اختار النوع والأعمدة، وتطلع لك معادلة صح تنسخها في الإكسل — ومعاها شرح بالعربي.' },
+    fvalues: { title: 'تحويل المعادلات لقيم', sub: 'نسخة من الملف بالنتايج بس، من غير معادلات — عشان تبعتها لحد أو ترفعها مكان ما المعادلات تتكسر.' },
+    fexplain: { title: 'شرح معادلة بالعربي', sub: 'تلزق أي معادلة، وتطلع لك كل جزء معناها إيه، ولو فيها غلطة شائعة تقولك.' }
+  };
+
+  var FIELD_LABELS = {
+    valueCol: ['العمود اللي فيه القيمة اللي بتدور عليها', 'col'],
+    criteriaCol: ['عمود الشرط', 'col'],
+    sumCol: ['عمود الأرقام اللي هتتجمع', 'col'],
+    testCol: ['العمود اللي هتختبره', 'col'],
+    keyCol: ['عمود البحث (فيه القيمة)', 'col'],
+    returnCol: ['العمود اللي عايز تجيبه', 'col'],
+    lastRow: ['آخر صف في البيانات', 'num'],
+    criteria: ['قيمة الشرط', 'text'],
+    value: ['الرقم اللي تقارن بيه', 'text'],
+    op: ['المقارنة', 'op'],
+    thenText: ['لو الشرط صح اكتب', 'text'],
+    elseText: ['لو الشرط غلط اكتب', 'text']
+  };
+
+  var st = { parsed: null, mode: 'fgen', out: null, formula: null };
+
+  function rowsOf() {
+    var s = st.parsed && st.parsed.sheets[+$('fm-sheet').value || 0];
+    return s ? s.rows : [];
+  }
+
+  function sheetName() {
+    var s = st.parsed && st.parsed.sheets[+$('fm-sheet').value || 0];
+    return s ? s.name : 'الشيت';
+  }
+
+  function colOptions() {
+    var rows = rowsOf();
+    var width = XT.maxWidth(rows);
+    var header = rows[0] || [];
+    var html = '';
+    for (var i = 0; i < width; i++) {
+      var nm = XT.toText(header[i]).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1));
+      html += '<option value="' + i + '">' + U.esc(XTFM.colLetter(i) + ' — ' + nm) + '</option>';
+    }
+    return html;
+  }
+
+  function buildFields() {
+    var kind = $('fm-kind').value;
+    var spec = XTFM.KINDS[kind];
+    var box = $('fm-fields');
+    box.innerHTML = '';
+    if (!spec) return;
+    spec.fields.forEach(function (f) {
+      var meta = FIELD_LABELS[f] || [f, 'text'];
+      var wrap = document.createElement('div');
+      wrap.className = 'field';
+      var id = 'fm-f-' + f;
+      var control = '';
+      if (meta[1] === 'col') control = '<select id="' + id + '">' + colOptions() + '</select>';
+      else if (meta[1] === 'num') control = '<input type="number" id="' + id + '" value="' + Math.max(2, rowsOf().length) + '" min="2">';
+      else if (meta[1] === 'op') control = '<select id="' + id + '"><option>&gt;=</option><option>&gt;</option><option>&lt;=</option><option>&lt;</option><option>=</option><option>&lt;&gt;</option></select>';
+      else control = '<input type="text" id="' + id + '">';
+      wrap.innerHTML = '<label for="' + id + '">' + U.esc(meta[0]) + '</label>' + control;
+      box.appendChild(wrap);
+    });
+  }
+
+  function fieldVal(f) {
+    var el = $('fm-f-' + f);
+    if (!el) return '';
+    return el.value;
+  }
+
+  function applyMode(mode) {
+    st.mode = MODES[mode] ? mode : 'fgen';
+    $('fm-title').textContent = MODES[st.mode].title;
+    $('fm-sub').textContent = MODES[st.mode].sub;
+    $('fm-fileblock').hidden = st.mode === 'fexplain';
+    $('fm-fgen-block').hidden = st.mode !== 'fgen';
+    $('fm-fvalues-block').hidden = st.mode !== 'fvalues';
+    $('fm-explain-block').hidden = st.mode !== 'fexplain';
+    $('fm-fgen-res').hidden = st.mode !== 'fgen';
+    $('fm-fvalues-res').hidden = st.mode !== 'fvalues';
+    $('fm-explain-res').hidden = st.mode !== 'fexplain';
+    $('fm-results').hidden = true;
+  }
+
+  function init() {
+    U.bindDrop('fm-drop', 'fm-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('fm-error', 'مش قادرين نقرا الملف ده.'); return; }
+        st.parsed = ok[0];
+        U.showErr('fm-error', '');
+        $('fm-fname').textContent = ok[0].name;
+        $('fm-fmeta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('fm-drop').hidden = true;
+        $('fm-filebox').style.display = 'flex';
+        $('fm-sheet').innerHTML = ok[0].sheets.map(function (s, i) {
+          return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+        }).join('');
+        $('fm-options').hidden = false;
+        buildFields();
+        applyMode(st.mode);
+      });
+    });
+    $('fm-sheet').addEventListener('change', buildFields);
+    $('fm-kind').addEventListener('change', buildFields);
+    $('fm-reset').addEventListener('click', function () {
+      st.parsed = null;
+      $('fm-drop').hidden = false; $('fm-filebox').style.display = 'none';
+      $('fm-options').hidden = true; $('fm-results').hidden = true;
+    });
+
+    /* مولّد المعادلات */
+    $('fm-gen').addEventListener('click', function () {
+      if (!st.parsed) { U.showErr('fm-error', 'اختار ملف الأول عشان نعرف الأعمدة.'); return; }
+      var kind = $('fm-kind').value;
+      var spec = XTFM.KINDS[kind];
+      var o = { row: 2, sheet: sheetName() };
+      (spec.fields || []).forEach(function (f) { o[f] = fieldVal(f); });
+      var res = XTFM.buildFormula(kind, o);
+      if (!res) { U.showErr('fm-error2', 'مش عارفين نبني النوع ده.'); return; }
+      U.showErr('fm-error2', '');
+      st.formula = { kind: kind, opts: o, spec: spec };
+      $('fm-formula').textContent = res.formula;
+      $('fm-what').textContent = res.what + ' ' + (res.note || '');
+      $('fm-results').hidden = false;
+      U.stats('fm-stats', [{ value: XTFM.colLetter(o.valueCol || o.criteriaCol || o.testCol || 0), label: 'العمود الأساسي', good: true }]);
+    });
+
+    $('fm-copy').addEventListener('click', function () {
+      var txt = $('fm-formula').textContent;
+      var done = function () { $('fm-copy').textContent = 'اتنسخت ✔'; setTimeout(function () { $('fm-copy').textContent = 'انسخ المعادلة'; }, 1800); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done, function () { U.showErr('fm-error2', 'النسخ مش متاح في المتصفح ده — علّم النص وانسخه بإيدك.'); });
+      } else {
+        U.showErr('fm-error2', 'النسخ التلقائي مش متاح — علّم النص وانسخه بإيدك.');
+      }
+    });
+
+    $('fm-dl').addEventListener('click', function () {
+      if (!st.formula) return;
+      var rows = rowsOf();
+      var width = XT.maxWidth(rows);
+      var out = rows.map(function (r) {
+        var row = (r || []).slice();
+        while (row.length < width) row.push(null);
+        return row;
+      });
+      var head = out[0] || [];
+      head.push('معادلة ' + st.formula.kind.toUpperCase());
+      out[0] = head;
+      for (var i = 1; i < out.length; i++) {
+        var o = {};
+        for (var k in st.formula.opts) o[k] = st.formula.opts[k];
+        o.row = i + 1;
+        var built = XTFM.buildFormula(st.formula.kind, o);
+        out[i].push(built ? built.formula : '');
+      }
+      var wb = XT.wbFromSheets([{ name: XT.safeSheetName(sheetName()), rows: out }]);
+      U.download('ناتج - ' + MODES[st.mode].title + '.xlsx', new Uint8Array(XT.writeWorkbook(wb)),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+
+    /* تحويل المعادلات لقيم */
+    $('fm-toValues').addEventListener('click', function () {
+      if (!st.parsed) return;
+      var res = XTFM.formulasToValues(st.parsed);
+      st.out = res.sheets;
+      var rep = res.report;
+      U.stats('fm-vstats', [
+        { value: rep.total, label: 'معادلة في الملف', good: true },
+        { value: rep.missing, label: 'من غير قيمة محفوظة' }
+      ]);
+      var note = rep.total
+        ? 'الناتج فيه القيم بس (' + rep.total + ' معادلة اتحوّلت).'
+        : 'الملف مفيهوش معادلات أصلاً — القيم اللي فيه زي ما هي.';
+      if (rep.missing) note += ' في ' + rep.missing + ' معادلة من غير قيمة محفوظة في الملف، يعني الإكسل ما حسبهاش وقت الحفظ — افتح الملف في Excel، اضغط حفظ، وارجع ارفعه تاني.';
+      $('fm-vsub').textContent = note;
+      $('fm-vpreview').innerHTML = U.previewTable(res.sheets[0] ? res.sheets[0].rows : [], 8, 6);
+      $('fm-results').hidden = false;
+    });
+
+    $('fm-vdl').addEventListener('click', function () {
+      if (!st.out) return;
+      var wb = XT.wbFromSheets(st.out.map(function (s) { return { name: XT.safeSheetName(s.name), rows: s.rows }; }));
+      U.download('ناتج - قيم بس.xlsx', new Uint8Array(XT.writeWorkbook(wb)),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+
+    /* شرح معادلة */
+    $('fm-explain').addEventListener('click', function () {
+      var res = XTFM.explainFormula($('fm-formulaInput').value);
+      if (res.error) { U.showErr('fm-error3', res.error); return; }
+      U.showErr('fm-error3', '');
+      $('fm-summary').textContent = res.summary;
+      var rows = [['الجزء', 'معناه']];
+      res.parts.forEach(function (p) { rows.push([p.token, p.label]); });
+      $('fm-parts').innerHTML = U.tableFromAoA(rows);
+      $('fm-warns').innerHTML = (res.warnings || []).length
+        ? '<ul style="margin:8px 0 0;padding-inline-start:20px">' + res.warnings.map(function (w) { return '<li>' + U.esc(w) + '</li>'; }).join('') + '</ul>'
+        : '<p class="sub" style="margin:6px 0 0">مفيش أخطاء شائعة ظاهرة في المعادلة.</p>';
+      $('fm-results').hidden = false;
+    });
+  }
+
+  window.XTUI_INIT7 = function () { init(); };
+  window.XTFM_MODE = applyMode;
 })();
