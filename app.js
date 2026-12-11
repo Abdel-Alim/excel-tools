@@ -1666,8 +1666,8 @@
   /* ---------- المسارات ---------- */
 
   var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare', 'pivot', 'group', 'stats', 'chart',
-    'splitcol', 'joincols', 'types', 'dates'];
-  var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns' };
+    'splitcol', 'joincols', 'types', 'dates', 'mergesheets', 'extract', 'print', 'comparesheets'];
+  var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns', mergesheets: 'sheets', extract: 'sheets' };
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -1681,6 +1681,7 @@
       v.hidden = (v.id !== 'view-' + viewName);
     });
     if (VIEW_MAP[h] && typeof window.XTR_MODE === 'function') window.XTR_MODE(h);
+    if (VIEW_MAP[h] === 'sheets' && typeof window.XTSH_MODE === 'function') window.XTSH_MODE(h);
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
       var r = a.getAttribute('data-route');
       if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -2377,6 +2378,7 @@
     segInit();
     if (typeof window.XTUI_INIT === 'function') window.XTUI_INIT();
     if (typeof window.XTUI_INIT2 === 'function') window.XTUI_INIT2();
+    if (typeof window.XTUI_INIT3 === 'function') window.XTUI_INIT3();
     route();
   });
 })();
@@ -2859,4 +2861,249 @@
     if (MODES[routeName]) applyMode(routeName);
   };
   window.XTR_MODE = applyMode;
+})();
+/* أدوات إكسل — شيتات (دمج/سحب)، نسخة طباعة، مقارنة شيتين. */
+(function () {
+  'use strict';
+
+  var U = window.__UI, XT = window.XT;
+  var $ = U.$;
+  var state = { sh: { parsed: null, mode: 'mergesheets' }, pr: { parsed: null }, cs: { parsed: null } };
+
+  function sheetRows(parsed, idx) {
+    var s = parsed && parsed.sheets[idx];
+    return s ? s.rows : [];
+  }
+
+  function fillSheetSelect(sel, parsed) {
+    sel.innerHTML = parsed.sheets.map(function (s, i) {
+      return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+    }).join('');
+  }
+
+  /* ---------- دمج شيتات / سحب شيت ---------- */
+
+  var SH_MODES = {
+    mergesheets: { title: 'دمج شيتات', sub: 'شيتات ملف واحد في شيت واحد، صفوف فوق بعض والأعمدة بتتطابق بالاسم.' },
+    extract: { title: 'سحب شيت', sub: 'اطلع شيت واحد أو أكتر من ملف كبير في ملف لوحده.' }
+  };
+
+  function applyShMode(mode) {
+    state.sh.mode = SH_MODES[mode] ? mode : 'mergesheets';
+    $('sh-title').textContent = SH_MODES[state.sh.mode].title;
+    $('sh-sub').textContent = SH_MODES[state.sh.mode].sub;
+    $('sh-merge-opts').hidden = state.sh.mode !== 'mergesheets';
+    $('sh-results').hidden = true;
+  }
+
+  function initSheets() {
+    U.bindDrop('sh-drop', 'sh-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('sh-error', 'مش قادرين نقرا الملف ده.'); return; }
+        state.sh.parsed = ok[0];
+        U.showErr('sh-error', '');
+        $('sh-fname').textContent = ok[0].name;
+        $('sh-fmeta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('sh-drop').hidden = true;
+        $('sh-filebox').style.display = 'flex';
+        $('sh-sheets').innerHTML = ok[0].sheets.map(function (s, i) {
+          return '<label><input type="checkbox" value="' + i + '"' + (i === 0 ? ' checked' : '') + '> ' + U.esc(s.name) + '</label>';
+        }).join('');
+        $('sh-options').hidden = false;
+        applyShMode(state.sh.mode);
+      });
+    });
+    $('sh-reset').addEventListener('click', function () {
+      state.sh.parsed = null;
+      $('sh-drop').hidden = false; $('sh-filebox').style.display = 'none';
+      $('sh-options').hidden = true; $('sh-results').hidden = true;
+    });
+
+    $('sh-run').addEventListener('click', function () {
+      var p = state.sh.parsed;
+      if (!p) return;
+      var picked = Array.prototype.slice.call(document.querySelectorAll('#sh-sheets input:checked')).map(function (i) { return +i.value; });
+      if (!picked.length) { U.showErr('sh-error2', 'اختار شيت واحد على الأقل.'); return; }
+      U.showErr('sh-error2', '');
+      var base = p.name.replace(/\.[^.]+$/, '');
+      if (state.sh.mode === 'extract') {
+        var files = picked.map(function (i) {
+          var wb = XT.wbFromSheets([{ name: p.sheets[i].name, rows: p.sheets[i].rows }]);
+          return { name: XT.safeFileName(p.sheets[i].name) + '.xlsx', data: new Uint8Array(XT.writeWorkbook(wb)) };
+        });
+        state.sh.out = files.length === 1
+          ? { name: files[0].name, blob: new Blob([files[0].data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) }
+          : { name: base + ' - شيتات.zip', blob: new Blob([XT.zipStore(files)], { type: 'application/zip' }) };
+        U.stats('sh-stats', [{ value: picked.length, label: 'شيت اتسحب', good: true }, { value: files.length, label: 'ملف' }]);
+        $('sh-resSub').textContent = files.length === 1 ? 'ملف واحد جاهز.' : files.length + ' ملفات في ZIP.';
+        $('sh-preview').innerHTML = U.previewTable(sheetRows(p, picked[0]), 8, 8);
+      } else {
+        var res = XT.mergeSheets([{ fileName: p.name, sheets: picked.map(function (i) { return { name: p.sheets[i].name, rows: p.sheets[i].rows }; }) }],
+          { mode: 'append', headerRow: $('sh-headerRow').checked, addSource: $('sh-addSource').checked });
+        state.sh.out = { name: base + ' - شيت واحد.xlsx', blob: new Blob([new Uint8Array(XT.writeWorkbook(res.wb))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) };
+        U.stats('sh-stats', [{ value: picked.length, label: 'شيت دخل' }, { value: res.report.totalRows, label: 'صف في الناتج', good: true }, { value: res.report.columns.length, label: 'عمود' }]);
+        $('sh-resSub').textContent = picked.length + ' شيت اتجمعوا في شيت واحد.';
+        $('sh-preview').innerHTML = U.previewTable(XT.gridFromSheet(res.wb.Sheets[res.wb.SheetNames[0]]), 8, 8);
+      }
+      $('sh-results').hidden = false;
+    });
+    $('sh-dl').addEventListener('click', function () { if (state.sh.out) U.download(state.sh.out.name, state.sh.out.blob); });
+  }
+
+  /* ---------- نسخة طباعة ---------- */
+
+  function printHtml(rows, opts) {
+    var header = opts.header ? rows[0] : null;
+    var body = opts.header ? rows.slice(1) : rows;
+    var esc = U.esc;
+    var h = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(opts.title || 'طباعة') + '</title>' +
+      '<style>@page{size:A4 ' + opts.orient + ';margin:10mm}' +
+      'body{font-family:"Segoe UI",Tahoma,sans-serif;color:#12211d;margin:0}' +
+      'h1{font-size:15pt;margin:0 0 8px}' +
+      'table{width:100%;border-collapse:collapse;font-size:' + opts.size + 'pt}' +
+      'th,td{border:1px solid #b9c9c3;padding:3px 5px;text-align:right;vertical-align:top}' +
+      'thead{display:table-header-group}th{background:#e7f4f0}' +
+      'tr{page-break-inside:avoid}' +
+      '.meta{font-size:8pt;color:#5c6b66;margin-bottom:6px}</style></head><body>' +
+      (opts.title ? '<h1>' + esc(opts.title) + '</h1>' : '') +
+      '<div class="meta">' + esc(opts.meta || '') + '</div><table>';
+    if (header) h += '<thead><tr>' + header.map(function (c) { return '<th>' + esc(XT.toText(c)) + '</th>'; }).join('') + '</tr></thead>';
+    h += '<tbody>';
+    body.forEach(function (r) {
+      h += '<tr>' + r.map(function (c) { return '<td>' + esc(XT.toText(c)) + '</td>'; }).join('') + '</tr>';
+    });
+    h += '</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>';
+    return h;
+  }
+
+  function initPrint() {
+    U.bindDrop('pr-drop', 'pr-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('pr-error', 'مش قادرين نقرا الملف ده.'); return; }
+        state.pr.parsed = ok[0];
+        U.showErr('pr-error', '');
+        $('pr-fname').textContent = ok[0].name;
+        $('pr-fmeta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('pr-drop').hidden = true;
+        $('pr-filebox').style.display = 'flex';
+        fillSheetSelect($('pr-sheet'), ok[0]);
+        $('pr-options').hidden = false;
+      });
+    });
+    $('pr-reset').addEventListener('click', function () {
+      state.pr.parsed = null;
+      $('pr-drop').hidden = false; $('pr-filebox').style.display = 'none';
+      $('pr-options').hidden = true; $('pr-results').hidden = true;
+    });
+    $('pr-run').addEventListener('click', function () {
+      var p = state.pr.parsed;
+      if (!p) return;
+      var idx = +$('pr-sheet').value || 0;
+      var rows = sheetRows(p, idx);
+      if (!rows.length) { U.showErr('pr-error2', 'الشيت فاضي.'); return; }
+      U.showErr('pr-error2', '');
+      var title = $('pr-title').value.trim();
+      var html = printHtml(rows, {
+        header: $('pr-header').checked,
+        orient: $('pr-orient').value,
+        size: $('pr-size').value,
+        title: title,
+        meta: p.name + ' — ' + p.sheets[idx].name + ' — ' + Math.max(0, rows.length - 1) + ' صف'
+      });
+      state.pr.html = html;
+      var win2 = window.open('', '_blank');
+      if (win2) { win2.document.open(); win2.document.write(html); win2.document.close(); }
+      else U.showErr('pr-error2', 'المتصفح منع النافذة الجديدة — اسمح بالنوافذ المنبثقة وجرب تاني.');
+      $('pr-resSub').textContent = 'اتجهزت نسخة طباعة لشيت «' + p.sheets[idx].name + '» — ' + Math.max(0, rows.length - 1) + ' صف و' + XT.maxWidth(rows) + ' عمود.';
+      $('pr-preview').innerHTML = U.previewTable(rows, 6, 8);
+      $('pr-results').hidden = false;
+    });
+  }
+
+  /* ---------- مقارنة شيتين ---------- */
+
+  function initCompareSheets() {
+    U.bindDrop('cs-drop', 'cs-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('cs-error', 'مش قادرين نقرا الملف ده.'); return; }
+        state.cs.parsed = ok[0];
+        U.showErr('cs-error', '');
+        $('cs-fname').textContent = ok[0].name;
+        $('cs-fmeta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('cs-drop').hidden = true;
+        $('cs-filebox').style.display = 'flex';
+        fillSheetSelect($('cs-sheet-a'), ok[0]);
+        fillSheetSelect($('cs-sheet-b'), ok[0]);
+        if (ok[0].sheets.length > 1) $('cs-sheet-b').value = '1';
+        fillKey();
+        $('cs-options').hidden = false;
+      });
+    });
+    $('cs-reset').addEventListener('click', function () {
+      state.cs.parsed = null;
+      $('cs-drop').hidden = false; $('cs-filebox').style.display = 'none';
+      $('cs-options').hidden = true; $('cs-results').hidden = true;
+    });
+    function fillKey() {
+      var p = state.cs.parsed;
+      var sel = $('cs-key');
+      sel.innerHTML = '<option value="">— قارن بالترتيب —</option>';
+      if (!p) return;
+      var rows = sheetRows(p, +$('cs-sheet-a').value || 0);
+      var header = rows[0] || [];
+      var width = XT.maxWidth(rows);
+      for (var i = 0; i < width; i++) {
+        var o = document.createElement('option');
+        o.value = i;
+        o.textContent = XT.toText(header[i]).trim() || ('عمود ' + (i + 1));
+        sel.appendChild(o);
+      }
+    }
+    $('cs-sheet-a').addEventListener('change', fillKey);
+    $('cs-run').addEventListener('click', function () {
+      var p = state.cs.parsed;
+      if (!p) return;
+      var ga = sheetRows(p, +$('cs-sheet-a').value || 0);
+      var gb = sheetRows(p, +$('cs-sheet-b').value || 0);
+      var keyVal = $('cs-key').value;
+      var res = XT.compareRows(ga, gb, {
+        keyIndex: keyVal === '' ? null : +keyVal,
+        headerRow: true,
+        ignoreSpaces: $('cs-ignoreSpaces').checked,
+        ignoreCase: true
+      });
+      state.cs.res = res; state.cs.ga = ga; state.cs.gb = gb;
+      U.stats('cs-stats', [
+        { value: res.changed.length, label: 'صف اتغير' },
+        { value: res.added.length, label: 'صف اتضاف' },
+        { value: res.removed.length, label: 'صف اتشال' },
+        { value: res.same, label: 'زي ما هو', good: true }
+      ]);
+      $('cs-resSub').textContent = 'الشيت الأول: ' + res.totalA + ' صف — التاني: ' + res.totalB + ' صف' + (res.mode === 'key' ? ' — المفتاح: ' + res.keyName : ' — بالترتيب') + '.';
+      var html = '';
+      if (res.changed.length) {
+        var rows = [['الصف / المفتاح', 'العمود', 'قبل', 'بعد']];
+        res.changed.slice(0, 50).forEach(function (c) {
+          var where = c.key !== undefined ? c.key : ('#' + c.index);
+          c.cells.forEach(function (cell) { rows.push([where, cell.name, XT.toText(cell.before), XT.toText(cell.after)]); });
+        });
+        html += '<h2 style="margin-top:16px">اللي اتغيّر</h2>' + U.tableFromAoA(rows);
+      }
+      if (!html) html = '<p class="sub" style="margin-top:12px">الشيتين متطابقين.</p>';
+      $('cs-tables').innerHTML = html;
+      $('cs-results').hidden = false;
+    });
+    $('cs-dl').addEventListener('click', function () {
+      if (!state.cs.res) return;
+      var wb = XT.compareToWorkbook(state.cs.res, state.cs.ga[0] || [], state.cs.gb[0] || []);
+      U.download('تقرير فروق الشيتين.xlsx', new Uint8Array(XT.writeWorkbook(wb)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+  }
+
+  window.XTUI_INIT3 = function () {
+    initSheets();
+    initPrint();
+    initCompareSheets();
+  };
+  window.XTSH_MODE = applyShMode;
 })();

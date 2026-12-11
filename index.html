@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div class="wrap">
@@ -61,7 +61,7 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">2. ملفات <span class="gcount">3 شغالة من 6</span></h2>
+      <h2 class="gh">2. ملفات <span class="gcount">6 شغالة من 6</span></h2>
       <div class="tools">
         <a class="tool-card" href="#/merge"><div class="t">دمج ملفات <span class="pill live">شغالة</span></div>
           <div class="d">أكتر من ملف في ملف واحد، مع اختيار الشيتات.</div></a>
@@ -69,24 +69,24 @@
           <div class="d">ملف واحد حسب عمود: ZIP فيه ملف لكل قيمة، أو شيت لكل قيمة.</div></a>
         <a class="tool-card" href="#/convert"><div class="t">تحويل Excel / CSV / JSON <span class="pill live">شغالة</span></div>
           <div class="d">Excel إلى CSV، CSV إلى Excel، وExcel إلى JSON.</div></a>
-        <div class="tool-card soon"><div class="t">دمج شيتات <span class="pill">قريب</span></div>
-          <div class="d">شيتات ملف واحد في شيت واحد، صفوف فوق بعض.</div></div>
-        <div class="tool-card soon"><div class="t">سحب شيت <span class="pill">قريب</span></div>
-          <div class="d">اطلع شيت واحد من ملف كبير في ملف لوحده.</div></div>
-        <div class="tool-card soon"><div class="t">Excel إلى PDF <span class="pill">قريب</span></div>
-          <div class="d">نسخة للطباعة أو PDF من الشيت، من غير رفع.</div></div>
+        <a class="tool-card" href="#/mergesheets"><div class="t">دمج شيتات <span class="pill live">شغالة</span></div>
+          <div class="d">شيتات ملف واحد في شيت واحد، صفوف فوق بعض بمطابقة الأعمدة بالاسم.</div></a>
+        <a class="tool-card" href="#/extract"><div class="t">سحب شيت <span class="pill live">شغالة</span></div>
+          <div class="d">اطلع شيت أو أكتر من ملف كبير في ملفات لوحدها (أو ZIP).</div></a>
+        <a class="tool-card" href="#/print"><div class="t">Excel إلى PDF <span class="pill live">شغالة</span></div>
+          <div class="d">نسخة طباعة نضيفة من الشيت، ومن نافذة الطباعة تحفظها PDF — من غير رفع.</div></a>
       </div>
     </div>
 
     <div class="group">
-      <h2 class="gh">3. مقارنة <span class="gcount">1 شغالة من 3</span></h2>
+      <h2 class="gh">3. مقارنة <span class="gcount">3 شغالة من 3</span></h2>
       <div class="tools">
         <a class="tool-card" href="#/compare"><div class="t">مقارنة ملفين <span class="pill live">شغالة</span></div>
           <div class="d">إيه اللي اتضاف واتشال واتغيّر، خلية خلية، مع تقرير Excel.</div></a>
-        <div class="tool-card soon"><div class="t">مقارنة شيتين <span class="pill">قريب</span></div>
-          <div class="d">شيتين في نفس الملف، بنفس محرّك المقارنة.</div></div>
-        <div class="tool-card soon"><div class="t">تقرير الفروق <span class="pill">قريب</span></div>
-          <div class="d">تقرير مستقل بالفرق بس، جاهز للمشاركة.</div></div>
+        <a class="tool-card" href="#/comparesheets"><div class="t">مقارنة شيتين <span class="pill live">شغالة</span></div>
+          <div class="d">شيتين في نفس الملف، بنفس محرّك المقارنة.</div></a>
+        <a class="tool-card" href="#/compare"><div class="t">تقرير الفروق <span class="pill live">شغالة</span></div>
+          <div class="d">تقرير Excel بأربع شيتات (ملخص/متغير/مضاف/مشال) — من أداة المقارنة.</div></a>
       </div>
     </div>
 
@@ -740,6 +740,120 @@
       <div class="row" style="margin-top:16px"><button class="btn" id="clx-dl" type="button">تنزيل Excel (.xlsx)</button></div>
     </section>
   </section>
+  <!-- ================= شيتات (دمج شيتات / سحب شيت) ================= -->
+  <section class="view" id="view-sheets" hidden>
+    <div class="tool-head"><h1 id="sh-title">دمج شيتات</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title" id="sh-sub"></p>
+    <section class="card">
+      <div id="sh-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div><div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="sh-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="sh-filebox" class="filebox">
+        <div><div class="name" id="sh-fname"></div><div class="meta" id="sh-fmeta"></div></div>
+        <button class="btn ghost" id="sh-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="sh-error"></div>
+    </section>
+    <section class="card" id="sh-options" hidden>
+      <h2>الشيتات</h2>
+      <div class="seg" id="sh-sheets"></div>
+      <div id="sh-merge-opts">
+        <div class="opt"><input type="checkbox" id="sh-headerRow" checked>
+          <div><label for="sh-headerRow">الصف الأول عناوين أعمدة</label>
+          <span class="why">الأعمدة بتتطابق بالاسم مش بالترتيب</span></div></div>
+        <div class="opt"><input type="checkbox" id="sh-addSource" checked>
+          <div><label for="sh-addSource">أضف عمود باسم الشيت</label></div></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="sh-run" type="button">نفّذ ونزّل</button></div>
+      <div class="err" id="sh-error2"></div>
+    </section>
+    <section class="card" id="sh-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="sh-resSub"></p>
+      <div class="stats" id="sh-stats"></div>
+      <div class="preview" id="sh-preview"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="sh-dl" type="button">تنزيل</button></div>
+    </section>
+  </section>
+
+  <!-- ================= طباعة / PDF ================= -->
+  <section class="view" id="view-print" hidden>
+    <div class="tool-head"><h1>Excel إلى PDF</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">الموقع بيعمل نسخة طباعة نضيفة من الشيت، ومن نافذة الطباعة تختار «حفظ كـ PDF». مفيش رفع ومفيش مكتبة تحويل.</p>
+    <section class="card">
+      <div id="pr-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div><div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="pr-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="pr-filebox" class="filebox">
+        <div><div class="name" id="pr-fname"></div><div class="meta" id="pr-fmeta"></div></div>
+        <button class="btn ghost" id="pr-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="pr-error"></div>
+    </section>
+    <section class="card" id="pr-options" hidden>
+      <h2>إعدادات الطباعة</h2>
+      <div class="field"><label for="pr-sheet">الشيت</label><select id="pr-sheet"></select></div>
+      <div class="two">
+        <div class="field"><label for="pr-orient">اتجاه الصفحة</label><select id="pr-orient">
+          <option value="landscape">أفقي (أحسن لجداول بعيدة)</option><option value="portrait">رأسي</option></select></div>
+        <div class="field"><label for="pr-size">حجم الخط</label><select id="pr-size">
+          <option value="9">صغير</option><option value="11" selected>متوسط</option><option value="13">كبير</option></select></div>
+      </div>
+      <div class="opt"><input type="checkbox" id="pr-header" checked>
+        <div><label for="pr-header">الصف الأول عناوين (يتكرر في كل صفحة)</label></div></div>
+      <div class="field"><label for="pr-title">عنوان فوق الجدول</label>
+        <input type="text" id="pr-title" placeholder="مثال: مبيعات نوفمبر 2026"></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="pr-run" type="button">افتح نسخة الطباعة</button></div>
+      <div class="err" id="pr-error2"></div>
+    </section>
+    <section class="card" id="pr-results" hidden>
+      <h2>النسخة جاهزة</h2>
+      <p class="sub" id="pr-resSub"></p>
+      <div class="preview" id="pr-preview"></div>
+      <div class="note">لو نافذة الطباعة مفتحتش لوحدها، دوس «افتح نسخة الطباعة» تاني أو اسمح للنوافذ المنبثقة. في الموبايل: مشاركة ← طباعة ← حفظ كـ PDF.</div>
+    </section>
+  </section>
+
+  <!-- ================= مقارنة شيتين ================= -->
+  <section class="view" id="view-comparesheets" hidden>
+    <div class="tool-head"><h1>مقارنة شيتين</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title">شيتين في نفس الملف — بنفس محرّك مقارنة الملفات.</p>
+    <section class="card">
+      <div id="cs-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div><div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="cs-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="cs-filebox" class="filebox">
+        <div><div class="name" id="cs-fname"></div><div class="meta" id="cs-fmeta"></div></div>
+        <button class="btn ghost" id="cs-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="cs-error"></div>
+    </section>
+    <section class="card" id="cs-options" hidden>
+      <h2>إعدادات المقارنة</h2>
+      <div class="two">
+        <div class="field"><label for="cs-sheet-a">الشيت الأول</label><select id="cs-sheet-a"></select></div>
+        <div class="field"><label for="cs-sheet-b">الشيت الثاني</label><select id="cs-sheet-b"></select></div>
+      </div>
+      <div class="field"><label for="cs-key">عمود المفتاح</label><select id="cs-key"></select>
+        <div class="why">لو مفيش مفتاح، سيب «قارن بالترتيب».</div></div>
+      <div class="opt"><input type="checkbox" id="cs-ignoreSpaces" checked><div><label for="cs-ignoreSpaces">تجاهل فرق الفراغات</label></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="cs-run" type="button">قارن</button></div>
+      <div class="err" id="cs-error2"></div>
+    </section>
+    <section class="card" id="cs-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="cs-resSub"></p>
+      <div class="stats" id="cs-stats"></div>
+      <div id="cs-tables"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="cs-dl" type="button">تنزيل تقرير الفروق (.xlsx)</button></div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -749,6 +863,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
