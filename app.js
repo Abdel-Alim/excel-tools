@@ -947,6 +947,12 @@
   var XLSX = window.XLSX, XT = window.XT, Cleaner = window.Cleaner;
   var $ = function (id) { return document.getElementById(id); };
 
+  function toArray(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) out.push(list[i]);
+    return out;
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -1087,10 +1093,10 @@
       zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); });
     });
     zone.addEventListener('drop', function (e) {
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) onFiles(e.dataTransfer.files);
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) onFiles(toArray(e.dataTransfer.files));
     });
     input.addEventListener('change', function () {
-      if (input.files && input.files.length) onFiles(input.files);
+      if (input.files && input.files.length) onFiles(toArray(input.files));
       input.value = '';
     });
   }
