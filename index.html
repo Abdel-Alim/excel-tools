@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div class="wrap">
@@ -165,14 +165,14 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">9. أرقام <span class="gcount">لسه — قريب</span></h2>
+      <h2 class="gh">9. أرقام <span class="gcount">3 شغالة من 3</span></h2>
       <div class="tools">
-        <div class="tool-card soon"><div class="t">تقريب وتنسيق <span class="pill">قريب</span></div>
-          <div class="d">تقريب لعدد منازل، خانات آلاف، ونِسب مئوية.</div></div>
-        <div class="tool-card soon"><div class="t">حاسبة نسبة وتغيّر <span class="pill">قريب</span></div>
-          <div class="d">نسبة من الإجمالي، فرق النسبة، والتغيّر بين رقمين.</div></div>
-        <div class="tool-card soon"><div class="t">تحويل وحدات <span class="pill">قريب</span></div>
-          <div class="d">وحدات الطول والوزن والعملة بمعدل تحدده أنت.</div></div>
+        <a class="tool-card" href="#/numbers"><div class="t">تقريب وتنسيق <span class="pill live">شغالة</span></div>
+          <div class="d">تقريب لعدد منازل، خانات آلاف، ونِسب مئوية.</div></a>
+        <a class="tool-card" href="#/percent"><div class="t">حاسبة نسبة وتغيّر <span class="pill live">شغالة</span></div>
+          <div class="d">نسبة من الإجمالي، فرق النسبة، والتغيّر بين رقمين.</div></a>
+        <a class="tool-card" href="#/units"><div class="t">تحويل وحدات <span class="pill live">شغالة</span></div>
+          <div class="d">وحدات الطول والوزن والعملة بمعدل تحدده أنت.</div></a>
       </div>
     </div>
 
@@ -1162,6 +1162,105 @@
       </div>
     </section>
   </section>
+
+  <!-- ================= أرقام (3 أوضاع) ================= -->
+  <section class="view" id="view-numbers" hidden>
+    <div class="tool-head"><h1 id="nv-title">تقريب وتنسيق</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title" id="nv-sub"></p>
+
+    <section class="card" id="nv-fileblock">
+      <div id="nv-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div><div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="nv-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="nv-filebox" class="filebox">
+        <div><div class="name" id="nv-fname"></div><div class="meta" id="nv-fmeta"></div></div>
+        <button class="btn ghost" id="nv-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="nv-error"></div>
+    </section>
+
+    <section class="card" id="nv-options" hidden>
+      <h2>الإعدادات</h2>
+      <div class="field"><label for="nv-sheet">الشيت</label><select id="nv-sheet"></select></div>
+      <div class="field"><label>الأعمدة اللي فيها أرقام</label><div class="collist" id="nv-cols"></div></div>
+      <div class="field"><label for="nv-dec">عدد المنازل العشرية</label><input type="number" id="nv-dec" value="2" min="0" max="10"></div>
+      <div class="field"><label for="nv-round">طريقة التقريب</label><select id="nv-round">
+        <option value="round">عادي (5 لفوق)</option>
+        <option value="floor">لتحت دايماً</option>
+        <option value="ceil">لفوق دايماً</option>
+        <option value="trunc">اقطع الكسر</option>
+      </select></div>
+      <div class="field"><label for="nv-scale">تغيير المقياس</label><select id="nv-scale">
+        <option value="none">زي ما هو</option>
+        <option value="mul100">اضرب في 100</option>
+        <option value="div100">اقسم على 100</option>
+      </select></div>
+      <div class="opt"><input type="checkbox" id="nv-thousands" checked><div><label for="nv-thousands">فاصلة الآلاف (1,234)</label></div></div>
+      <div class="opt"><input type="checkbox" id="nv-percentfmt"><div><label for="nv-percentfmt">اعرضه كنسبة مئوية (%)</label>
+        <span class="why">لو الخلية فيها 0.25 هتظهر 25% — والقيمة نفسها ما بتتغيّرش.</span></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="nv-run" type="button">نفّذ ونزّل</button></div>
+      <div class="err" id="nv-error2"></div>
+    </section>
+
+    <section class="card" id="nv-percent" hidden>
+      <h2>نسبة من الإجمالي</h2>
+      <div class="row">
+        <div class="field" style="flex:1"><label for="nv-p1-part">الجزء</label><input type="text" id="nv-p1-part" placeholder="25"></div>
+        <div class="field" style="flex:1"><label for="nv-p1-total">الإجمالي</label><input type="text" id="nv-p1-total" placeholder="200"></div>
+      </div>
+      <div class="row"><button class="btn" id="nv-p1-go" type="button">احسب</button></div>
+      <div id="nv-p1-out"></div>
+
+      <h2 style="margin-top:24px">نسبة التغيّر بين رقمين</h2>
+      <div class="row">
+        <div class="field" style="flex:1"><label for="nv-p2-old">الرقم القديم</label><input type="text" id="nv-p2-old" placeholder="80"></div>
+        <div class="field" style="flex:1"><label for="nv-p2-new">الرقم الجديد</label><input type="text" id="nv-p2-new" placeholder="100"></div>
+      </div>
+      <div class="row"><button class="btn" id="nv-p2-go" type="button">احسب</button></div>
+      <div id="nv-p2-out"></div>
+
+      <h2 style="margin-top:24px">زيادة أو خصم بنسبة</h2>
+      <div class="row">
+        <div class="field" style="flex:1"><label for="nv-p3-total">المبلغ</label><input type="text" id="nv-p3-total" placeholder="1200"></div>
+        <div class="field" style="flex:1"><label for="nv-p3-pct">النسبة (اكتب 15% أو 0.15)</label><input type="text" id="nv-p3-pct" placeholder="15%"></div>
+      </div>
+      <div class="row"><button class="btn" id="nv-p3-go" type="button">احسب</button></div>
+      <div id="nv-p3-out"></div>
+    </section>
+
+    <section class="card" id="nv-units" hidden>
+      <h2>التحويل</h2>
+      <div class="field"><label for="nv-cat">الفئة</label><select id="nv-cat">
+        <option value="length">الطول</option>
+        <option value="weight">الوزن</option>
+        <option value="area">المساحة</option>
+        <option value="volume">الحجم</option>
+        <option value="speed">السرعة</option>
+        <option value="data">حجم البيانات</option>
+        <option value="time">الوقت</option>
+        <option value="temperature">الحرارة</option>
+        <option value="currency">العملة (بمعدل تحدده أنت)</option>
+      </select></div>
+      <div class="row">
+        <div class="field" style="flex:1"><label for="nv-value">القيمة</label><input type="text" id="nv-value" placeholder="10"></div>
+        <div class="field" style="flex:1"><label for="nv-from">من</label><select id="nv-from"></select></div>
+        <div class="field" style="flex:1"><label for="nv-to">إلى</label><select id="nv-to"></select></div>
+      </div>
+      <div class="field" id="nv-rateField" hidden><label for="nv-rate">المعدل (كام من العملة التانية = 1 من الأولى)</label><input type="text" id="nv-rate" placeholder="50"></div>
+      <div class="row"><button class="btn" id="nv-u-go" type="button">حوّل</button></div>
+      <div id="nv-u-out"></div>
+    </section>
+
+    <section class="card" id="nv-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="nv-resSub"></p>
+      <div class="stats" id="nv-stats"></div>
+      <div class="preview" id="nv-preview"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="nv-dl" type="button">تنزيل Excel (.xlsx)</button></div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -1171,6 +1270,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

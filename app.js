@@ -2156,6 +2156,191 @@
   root.XTFM = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — أرقام: تقريب وتنسيق، حاسبة نسبة وتغيّر، تحويل وحدات. */
+(function (root) {
+  'use strict';
+
+  var XT = root.XT || (typeof require === 'function' ? require('./core-tools.js') : null);
+  function text(v) { return XT.toText(v); }
+
+  var AR_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
+  function toEnDigits(s) {
+    return s.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+  }
+
+  /* نص رقمي أو رقم → رقم، وإلا null */
+  function parseNum(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (v === null || v === undefined) return null;
+    var s = toEnDigits(text(v)).trim();
+    if (!s) return null;
+    var pct = /%$/.test(s);
+    s = s.replace(/%/g, '').replace(/[,\s\u00A0\u066C]/g, '')
+      .replace(/[^\d.\-+eE]/g, '');
+    if (!s || !/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(s)) return null;
+    var n = parseFloat(s);
+    if (!isFinite(n)) return null;
+    return pct ? n / 100 : n;
+  }
+
+  function roundTo(n, decimals, mode) {
+    var d = Math.max(0, Math.min(10, +decimals || 0));
+    var f = Math.pow(10, d);
+    var x = n * f;
+    var r;
+    if (mode === 'floor') r = Math.floor(x);
+    else if (mode === 'ceil') r = Math.ceil(x);
+    else if (mode === 'trunc') r = x < 0 ? Math.ceil(x) : Math.floor(x);
+    else r = Math.round(x + (x >= 0 ? 1e-9 : -1e-9));
+    return r / f;
+  }
+
+  function numberFormat(opts) {
+    opts = opts || {};
+    var dec = Math.max(0, Math.min(10, +opts.decimals || 0));
+    var s = opts.thousands ? '#,##0' : '0';
+    if (dec > 0) s += '.' + new Array(dec + 1).join('0');
+    if (opts.percentFormat) s += '%';
+    return s;
+  }
+
+  /* ---------- 1) تقريب وتنسيق ---------- */
+
+  function formatNumbers(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var width = XT.maxWidth(rows);
+    var cols = (opts.cols || []).filter(function (i) { return i >= 0 && i < width; });
+    if (!cols.length) cols = [];
+    var start = headerRow ? 1 : 0;
+    var scale = opts.scale || 'none';
+    var out = rows.map(function (r) { return (r || []).slice(); });
+    var formats = {};
+    var cells = 0, changed = 0, skipped = 0;
+
+    cols.forEach(function (ci) {
+      formats[ci] = numberFormat(opts);
+      for (var r = start; r < out.length; r++) {
+        var row = out[r];
+        while (row.length <= ci) row.push(null);
+        var n = parseNum(row[ci]);
+        if (n === null) { if (!isBlank(row[ci])) skipped++; continue; }
+        cells++;
+        var v = n;
+        if (scale === 'mul100') v = v * 100;
+        else if (scale === 'div100') v = v / 100;
+        var after = roundTo(v, opts.decimals, opts.mode);
+        if (after !== n) changed++;
+        row[ci] = after;
+      }
+    });
+    return { rows: out, formats: formats, report: { cells: cells, changed: changed, skipped: skipped, cols: cols.length } };
+  }
+
+  function isBlank(v) { return v === null || v === undefined || text(v).trim() === ''; }
+
+  /* ---------- 2) حاسبة نسبة وتغيّر ---------- */
+
+  function percentOf(part, total) {
+    var p = parseNum(part), t = parseNum(total);
+    if (p === null || t === null) return { error: 'اكتب رقمين صح.' };
+    if (t === 0) return { error: 'الإجمالي مش ينفع يكون صفر — القسمة على صفر.' };
+    return {
+      value: p / t,
+      steps: ['النسبة = ' + p + ' ÷ ' + t + ' = ' + (p / t).toFixed(4) + ' = ' + (p / t * 100).toFixed(2) + '%']
+    };
+  }
+
+  function percentChange(oldV, newV) {
+    var a = parseNum(oldV), b = parseNum(newV);
+    if (a === null || b === null) return { error: 'اكتب الرقمين صح.' };
+    if (a === 0) return { error: 'الرقم القديم صفر — مفيش نسبة تغيّر من صفر.' };
+    var ch = (b - a) / Math.abs(a);
+    return {
+      value: ch,
+      steps: [
+        'الفرق = ' + b + ' − ' + a + ' = ' + (b - a),
+        'نسبة التغيّر = ' + (b - a) + ' ÷ |' + a + '| = ' + (ch * 100).toFixed(2) + '%',
+        ch > 0 ? 'ده ارتفاع.' : (ch < 0 ? 'ده انخفاض.' : 'مفيش تغيّر.')
+      ]
+    };
+  }
+
+  function percentAdd(total, pct) {
+    var t = parseNum(total), p = parseNum(pct);
+    if (t === null || p === null) return { error: 'اكتب الرقمين صح.' };
+    var amount = t * p;
+    return {
+      value: amount,
+      steps: [
+        'الجزء = ' + t + ' × ' + (p * 100).toFixed(2) + '% = ' + amount.toFixed(4).replace(/\.?0+$/, ''),
+        'بعد الزيادة = ' + (t + amount).toFixed(4).replace(/\.?0+$/, ''),
+        'بعد الخصم = ' + (t - amount).toFixed(4).replace(/\.?0+$/, '')
+      ]
+    };
+  }
+
+  /* ---------- 3) تحويل وحدات ---------- */
+
+  var UNITS = {
+    length: { name: 'الطول', base: 'متر', units: { 'متر': 1, 'كيلومتر': 1000, 'سنتيمتر': 0.01, 'ملليمتر': 0.001, 'ميل': 1609.344, 'قدم': 0.3048, 'بوصة': 0.0254, 'ياردة': 0.9144 } },
+    weight: { name: 'الوزن', base: 'كيلوجرام', units: { 'كيلوجرام': 1, 'جرام': 0.001, 'ملليجرام': 0.000001, 'طن': 1000, 'رطل': 0.45359237, 'أونصة': 0.028349523125 } },
+    area: { name: 'المساحة', base: 'متر مربع', units: { 'متر مربع': 1, 'كيلومتر مربع': 1000000, 'سنتيمتر مربع': 0.0001, 'قدم مربع': 0.09290304, 'فدان': 4200.83, 'هكتار': 10000 } },
+    volume: { name: 'الحجم', base: 'لتر', units: { 'لتر': 1, 'ملليلتر': 0.001, 'متر مكعب': 1000, 'جالون أمريكي': 3.785411784, 'كوب': 0.24 } },
+    speed: { name: 'السرعة', base: 'كم/ساعة', units: { 'كم/ساعة': 1, 'متر/ثانية': 3.6, 'ميل/ساعة': 1.609344 } },
+    data: { name: 'حجم البيانات', base: 'ميجابايت', units: { 'بايت': 0.000000953674316, 'كيلوبايت': 0.0009765625, 'ميجابايت': 1, 'جيجابايت': 1024, 'تيرابايت': 1048576 } },
+    time: { name: 'الوقت', base: 'ثانية', units: { 'ثانية': 1, 'دقيقة': 60, 'ساعة': 3600, 'يوم': 86400, 'أسبوع': 604800 } },
+    temperature: { name: 'الحرارة', base: 'مئوية', units: { 'مئوية': 1, 'فهرنهايت': 1, 'كلفن': 1 } },
+    currency: { name: 'العملة (بمعدل تحدده أنت)', base: '', units: {} }
+  };
+
+  function convertUnit(value, cat, from, to, rate) {
+    var v = parseNum(value);
+    if (v === null) return { error: 'اكتب رقم صح.' };
+    var group = UNITS[cat];
+    if (!group) return { error: 'فئة مش معروفة.' };
+
+    if (cat === 'currency') {
+      var r = parseNum(rate);
+      if (r === null || r <= 0) return { error: 'اكتب معدل التحويل (كام من العملة الثانية يساوي 1 من الأولى).' };
+      var res = v * r;
+      return { value: res, steps: ['الناتج = ' + v + ' × ' + r + ' = ' + res.toFixed(4).replace(/\.?0+$/, '')] };
+    }
+
+    if (cat === 'temperature') {
+      var c;
+      if (from === 'مئوية') c = v;
+      else if (from === 'فهرنهايت') c = (v - 32) * 5 / 9;
+      else if (from === 'كلفن') c = v - 273.15;
+      else return { error: 'وحدة مش معروفة.' };
+      var out;
+      if (to === 'مئوية') out = c;
+      else if (to === 'فهرنهايت') out = c * 9 / 5 + 32;
+      else if (to === 'كلفن') out = c + 273.15;
+      else return { error: 'وحدة مش معروفة.' };
+      return { value: out, steps: ['المئوية = ' + c.toFixed(4).replace(/\.?0+$/, ''), 'الناتج = ' + out.toFixed(4).replace(/\.?0+$/, '') + ' ' + to] };
+    }
+
+    var f = group.units[from], t = group.units[to];
+    if (f === undefined || t === undefined) return { error: 'اختار وحدتين من نفس الفئة.' };
+    var base = v * f;
+    var outv = base / t;
+    return {
+      value: outv,
+      steps: [v + ' ' + from + ' = ' + (base.toFixed(6).replace(/\.?0+$/, '')) + ' ' + group.base, 'الناتج = ' + outv.toFixed(6).replace(/\.?0+$/, '') + ' ' + to]
+    };
+  }
+
+  var api = {
+    parseNum: parseNum, roundTo: roundTo, numberFormat: numberFormat,
+    formatNumbers: formatNumbers,
+    percentOf: percentOf, percentChange: percentChange, percentAdd: percentAdd,
+    UNITS: UNITS, convertUnit: convertUnit
+  };
+  root.XTN = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
 /* رسوم بيانية SVG بدون أي مكتبة خارجية — كلها نص جوه الصفحة. */
 (function (root) {
   'use strict';
@@ -2435,12 +2620,14 @@
     'filter', 'lookup', 'freq', 'dash', 'cond', 'summary',
     'textclean', 'hamza', 'mojibake', 'names', 'tashkeel',
     'transpose', 'unpivot', 'fillcells', 'splitrows',
-    'fgen', 'fvalues', 'fexplain'];
+    'fgen', 'fvalues', 'fexplain',
+    'numbers', 'percent', 'units'];
   var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns', mergesheets: 'sheets', extract: 'sheets',
     filter: 'extra', lookup: 'extra', freq: 'extra', dash: 'extra', cond: 'extra', summary: 'extra',
     textclean: 'text', hamza: 'text', mojibake: 'text', names: 'text', tashkeel: 'text',
     transpose: 'rows', unpivot: 'rows', fillcells: 'rows', splitrows: 'rows',
-    fgen: 'formulas', fvalues: 'formulas', fexplain: 'formulas' };
+    fgen: 'formulas', fvalues: 'formulas', fexplain: 'formulas',
+    numbers: 'numbers', percent: 'numbers', units: 'numbers' };
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -2459,6 +2646,7 @@
     if (VIEW_MAP[h] === 'text' && typeof window.XTTX_MODE === 'function') window.XTTX_MODE(h);
     if (VIEW_MAP[h] === 'rows' && typeof window.XTRW_MODE === 'function') window.XTRW_MODE(h);
     if (VIEW_MAP[h] === 'formulas' && typeof window.XTFM_MODE === 'function') window.XTFM_MODE(h);
+    if (VIEW_MAP[h] === 'numbers' && typeof window.XTNV_MODE === 'function') window.XTNV_MODE(h);
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
       var r = a.getAttribute('data-route');
       if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -3160,6 +3348,7 @@
     if (typeof window.XTUI_INIT5 === 'function') window.XTUI_INIT5();
     if (typeof window.XTUI_INIT6 === 'function') window.XTUI_INIT6();
     if (typeof window.XTUI_INIT7 === 'function') window.XTUI_INIT7();
+    if (typeof window.XTUI_INIT8 === 'function') window.XTUI_INIT8();
     route();
   });
 })();
@@ -4658,4 +4847,196 @@
 
   window.XTUI_INIT7 = function () { init(); };
   window.XTFM_MODE = applyMode;
+})();
+/* أدوات إكسل — واجهة أرقام: تقريب وتنسيق، حاسبة نسبة، تحويل وحدات. */
+(function () {
+  'use strict';
+  var U = window.__UI, XT = window.XT, XTN = window.XTN, XLSX = window.XLSX;
+  var $ = U.$;
+
+  var MODES = {
+    numbers: { title: 'تقريب وتنسيق', sub: 'تقريب لعدد منازل، فاصلة آلاف، ونسبة مئوية — الأرقام تفضل أرقام في الإكسل، مش نص.' },
+    percent: { title: 'حاسبة نسبة وتغيّر', sub: 'نسبة من الإجمالي، نسبة التغيّر بين رقمين، وزيادة أو خصم بنسبة — بحسابها خطوة خطوة.' },
+    units: { title: 'تحويل وحدات', sub: 'طول، وزن، مساحة، حجم، سرعة، بيانات، وقت، حرارة، وعملة بمعدل تحدده أنت.' }
+  };
+
+  var st = { parsed: null, mode: 'numbers', out: null, formats: null };
+
+  function rowsOf() {
+    var s = st.parsed && st.parsed.sheets[+$('nv-sheet').value || 0];
+    return s ? s.rows : [];
+  }
+
+  function fillCols() {
+    var rows = rowsOf();
+    var width = XT.maxWidth(rows);
+    var header = rows[0] || [];
+    var box = $('nv-cols');
+    box.innerHTML = '';
+    for (var i = 0; i < width; i++) {
+      var nm = XT.toText(header[i]).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1));
+      var lab = document.createElement('label');
+      lab.className = 'chk';
+      lab.innerHTML = '<input type="checkbox" value="' + i + '"><span>' + U.esc(nm) + '</span>';
+      box.appendChild(lab);
+    }
+  }
+
+  function checked() {
+    return Array.prototype.slice.call($('nv-cols').querySelectorAll('input[type=checkbox]'))
+      .filter(function (c) { return c.checked; })
+      .map(function (c) { return +c.value; });
+  }
+
+  function applyMode(mode) {
+    st.mode = MODES[mode] ? mode : 'numbers';
+    $('nv-title').textContent = MODES[st.mode].title;
+    $('nv-sub').textContent = MODES[st.mode].sub;
+    $('nv-fileblock').hidden = st.mode !== 'numbers';
+    $('nv-options').hidden = st.mode !== 'numbers' || !st.parsed;
+    $('nv-percent').hidden = st.mode !== 'percent';
+    $('nv-units').hidden = st.mode !== 'units';
+    $('nv-results').hidden = true;
+  }
+
+  /* ---------- وحدات ---------- */
+
+  function fillUnits() {
+    var cat = $('nv-cat').value;
+    var group = XTN.UNITS[cat];
+    var from = $('nv-from'), to = $('nv-to');
+    from.innerHTML = ''; to.innerHTML = '';
+    if (cat === 'currency') {
+      [['جنيه مصري', 'EGP'], ['دولار', 'USD'], ['يورو', 'EUR'], ['ريال سعودي', 'SAR'], ['درهم', 'AED'], ['جنيه إسترليني', 'GBP']].forEach(function (c, i) {
+        var a = document.createElement('option'); a.value = c[0]; a.textContent = c[0] + ' (' + c[1] + ')'; from.appendChild(a);
+        var b = document.createElement('option'); b.value = c[0]; b.textContent = c[0] + ' (' + c[1] + ')'; to.appendChild(b);
+      });
+      to.value = 'دولار';
+      $('nv-rateField').hidden = false;
+      return;
+    }
+    $('nv-rateField').hidden = true;
+    var names = Object.keys(group.units);
+    names.forEach(function (n, i) {
+      var a = document.createElement('option'); a.value = n; a.textContent = n; from.appendChild(a);
+      var b = document.createElement('option'); b.value = n; b.textContent = n; to.appendChild(b);
+    });
+    to.selectedIndex = names.length > 1 ? 1 : 0;
+  }
+
+  function init() {
+    U.bindDrop('nv-drop', 'nv-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('nv-error', 'مش قادرين نقرا الملف ده.'); return; }
+        st.parsed = ok[0];
+        U.showErr('nv-error', '');
+        $('nv-fname').textContent = ok[0].name;
+        $('nv-fmeta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('nv-drop').hidden = true;
+        $('nv-filebox').style.display = 'flex';
+        $('nv-sheet').innerHTML = ok[0].sheets.map(function (s, i) {
+          return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+        }).join('');
+        $('nv-options').hidden = false;
+        fillCols();
+        applyMode(st.mode);
+      });
+    });
+    $('nv-sheet').addEventListener('change', fillCols);
+    $('nv-reset').addEventListener('click', function () {
+      st.parsed = null;
+      $('nv-drop').hidden = false; $('nv-filebox').style.display = 'none';
+      $('nv-options').hidden = true; $('nv-results').hidden = true;
+    });
+
+    $('nv-run').addEventListener('click', function () {
+      var rows = rowsOf();
+      if (!rows.length) return;
+      var cols = checked();
+      if (!cols.length) { U.showErr('nv-error2', 'اختار عمود واحد على الأقل فيه أرقام.'); return; }
+      U.showErr('nv-error2', '');
+      var res = XTN.formatNumbers(rows, {
+        cols: cols,
+        decimals: +$('nv-dec').value || 0,
+        mode: $('nv-round').value,
+        thousands: $('nv-thousands').checked,
+        percentFormat: $('nv-percentfmt').checked,
+        scale: $('nv-scale').value
+      });
+      st.out = res.rows;
+      st.formats = res.formats;
+      U.stats('nv-stats', [
+        { value: res.report.cells, label: 'خلية رقمية اتنسّقت', good: true },
+        { value: res.report.changed, label: 'قيمة اتغيّرت' },
+        { value: res.report.skipped, label: 'خلية مش رقم' }
+      ]);
+      $('nv-resSub').textContent = 'اتنسّق ' + res.report.cols + ' عمود. الشكل في الإكسل: ' + XTN.numberFormat({
+        decimals: +$('nv-dec').value || 0, thousands: $('nv-thousands').checked, percentFormat: $('nv-percentfmt').checked
+      }) + '.';
+      $('nv-preview').innerHTML = U.previewTable(res.rows, 10, 8);
+      $('nv-results').hidden = false;
+    });
+
+    $('nv-dl').addEventListener('click', function () {
+      if (!st.out) return;
+      var name = st.parsed.sheets[+$('nv-sheet').value || 0].name;
+      var ws = XT.aoaToSheet(st.out);
+      var fmt = st.formats || {};
+      Object.keys(fmt).forEach(function (ci) {
+        for (var r = 0; r < st.out.length; r++) {
+          var addr = XLSX.utils.encode_cell({ c: +ci, r: r });
+          if (ws[addr] && ws[addr].t === 'n') ws[addr].z = fmt[ci];
+        }
+      });
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, XT.safeSheetName(name));
+      U.download('ناتج - تقريب وتنسيق.xlsx', new Uint8Array(XT.writeWorkbook(wb)),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+
+    /* حاسبة النسبة */
+    function showPercent(boxId, res) {
+      var box = $(boxId);
+      if (res.error) { box.innerHTML = '<p class="err">' + U.esc(res.error) + '</p>'; return; }
+      var steps = (res.steps || []).map(function (s) { return '<li>' + U.esc(s) + '</li>'; }).join('');
+      box.innerHTML = '<div class="stats" style="margin-top:10px"><div class="stat"><b>' + U.esc(formatResult(res.value)) + '</b><span>الناتج</span></div></div>' +
+        '<ul style="margin:8px 0 0;padding-inline-start:20px">' + steps + '</ul>';
+    }
+    function formatResult(v) {
+      if (typeof v !== 'number') return String(v);
+      var pct = v * 100;
+      return (Math.abs(pct) < 1000 ? pct.toFixed(2) + '%' : pct.toFixed(1) + '%');
+    }
+
+    $('nv-p1-go').addEventListener('click', function () {
+      showPercent('nv-p1-out', XTN.percentOf($('nv-p1-part').value, $('nv-p1-total').value));
+    });
+    $('nv-p2-go').addEventListener('click', function () {
+      showPercent('nv-p2-out', XTN.percentChange($('nv-p2-old').value, $('nv-p2-new').value));
+    });
+    $('nv-p3-go').addEventListener('click', function () {
+      showPercent('nv-p3-out', XTN.percentAdd($('nv-p3-total').value, $('nv-p3-pct').value));
+    });
+
+    /* الوحدات */
+    $('nv-cat').addEventListener('change', fillUnits);
+    $('nv-u-go').addEventListener('click', function () {
+      var cat = $('nv-cat').value;
+      var res = XTN.convertUnit($('nv-value').value, cat, $('nv-from').value, $('nv-to').value, $('nv-rate').value);
+      var box = $('nv-u-out');
+      if (res.error) { box.innerHTML = '<p class="err">' + U.esc(res.error) + '</p>'; return; }
+      box.innerHTML = '<div class="stats" style="margin-top:10px"><div class="stat"><b>' + U.esc(num(res.value)) + '</b><span>' + U.esc($('nv-to').value) + '</span></div></div>' +
+        '<ul style="margin:8px 0 0;padding-inline-start:20px">' + (res.steps || []).map(function (s) { return '<li>' + U.esc(s) + '</li>'; }).join('') + '</ul>';
+    });
+    function num(v) {
+      if (!isFinite(v)) return '—';
+      var s = Math.abs(v) >= 1000 ? v.toFixed(2) : v.toFixed(4);
+      return s.replace(/\.?0+$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+
+    fillUnits();
+  }
+
+  window.XTUI_INIT8 = function () { init(); };
+  window.XTNV_MODE = applyMode;
 })();
