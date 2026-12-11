@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div class="wrap">
@@ -40,7 +40,7 @@
   <main>
   <!-- ================= الرئيسية ================= -->
   <section class="view" id="view-home">
-    <p class="sub-title">القايمة الكاملة — ١٠ مجموعات و٤٣ أداة. الشغالة بتفتح على طول، واللي لسه «قريب» جاية بالترتيب. مفيش أداة بتختفي.</p>
+    <p class="sub-title">القايمة الكاملة — ١٠ مجموعات و٤٣ أداة، كلهم شغالين. كل أداة بتشتغل جوه المتصفح من غير رفع ولا تسجيل.</p>
 
     <div class="group">
       <h2 class="gh">1. تنظيف وتجهيز <span class="gcount">6 شغالة من 6</span></h2>
@@ -177,14 +177,14 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">10. بيانات تجريبية <span class="gcount">لسه — قريب</span></h2>
+      <h2 class="gh">10. بيانات تجريبية <span class="gcount">3 شغالة من 3</span></h2>
       <div class="tools">
-        <div class="tool-card soon"><div class="t">توليد بيانات وهمية <span class="pill">قريب</span></div>
-          <div class="d">أسماء وأرقام وتواريخ عشوائية لملف تجريبي.</div></div>
-        <div class="tool-card soon"><div class="t">أرقام متسلسلة <span class="pill">قريب</span></div>
-          <div class="d">ترقيم صفوف، أو تواريخ متتابعة بخطوة تختارها.</div></div>
-        <div class="tool-card soon"><div class="t">نموذج إدخال جاهز <span class="pill">قريب</span></div>
-          <div class="d">ملف بقوائم منسدلة وتحقق من الإدخال.</div></div>
+        <a class="tool-card" href="#/fakedata"><div class="t">توليد بيانات وهمية <span class="pill live">شغالة</span></div>
+          <div class="d">أسماء وأرقام وتواريخ عشوائية لملف تجريبي.</div></a>
+        <a class="tool-card" href="#/sequence"><div class="t">أرقام متسلسلة <span class="pill live">شغالة</span></div>
+          <div class="d">ترقيم صفوف، أو تواريخ متتابعة بخطوة تختارها.</div></a>
+        <a class="tool-card" href="#/template"><div class="t">نموذج إدخال جاهز <span class="pill live">شغالة</span></div>
+          <div class="d">ملف بقوائم منسدلة وتحقق من الإدخال.</div></a>
       </div>
     </div>
 
@@ -1261,6 +1261,64 @@
       <div class="row" style="margin-top:16px"><button class="btn" id="nv-dl" type="button">تنزيل Excel (.xlsx)</button></div>
     </section>
   </section>
+
+  <!-- ================= بيانات تجريبية (3 أوضاع) ================= -->
+  <section class="view" id="view-gen" hidden>
+    <div class="tool-head"><h1 id="gn-title">توليد بيانات وهمية</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title" id="gn-sub"></p>
+
+    <section class="card" id="gn-fake">
+      <h2>إيه اللي في الملف؟</h2>
+      <div class="field"><label>الأعمدة</label><div class="collist" id="gn-cols"></div></div>
+      <div class="row">
+        <div class="field" style="flex:1"><label for="gn-rows">عدد الصفوف</label><input type="number" id="gn-rows" value="50" min="1" max="5000"></div>
+        <div class="field" style="flex:1"><label for="gn-seed">بذرة التوليد</label><input type="number" id="gn-seed" value="42"></div>
+      </div>
+      <div class="row"><button class="btn" id="gn-fakeGo" type="button">ولّد البيانات</button></div>
+      <div class="err" id="gn-error"></div>
+    </section>
+
+    <section class="card" id="gn-seq" hidden>
+      <h2>إعدادات المتسلسلة</h2>
+      <div class="field"><label for="gn-seqKind">النوع</label><select id="gn-seqKind">
+        <option value="numbers">أرقام</option>
+        <option value="dates">تواريخ</option>
+      </select></div>
+      <div class="row">
+        <div class="field" style="flex:1"><label for="gn-start">تبدأ من</label><input type="text" id="gn-start" value="1"></div>
+        <div class="field" style="flex:1"><label for="gn-step">الخطوة</label><input type="text" id="gn-step" value="1"></div>
+        <div class="field" style="flex:1"><label for="gn-count">العدد</label><input type="number" id="gn-count" value="20" min="1" max="5000"></div>
+      </div>
+      <div class="field" id="gn-unitField" hidden><label for="gn-unit">وحدة الخطوة</label><select id="gn-unit">
+        <option value="day">يوم</option><option value="week">أسبوع</option><option value="month">شهر</option><option value="year">سنة</option>
+      </select></div>
+      <div class="row">
+        <div class="field" style="flex:1"><label for="gn-prefix">بادئة (اختياري)</label><input type="text" id="gn-prefix" placeholder="INV-"></div>
+        <div class="field" style="flex:1"><label for="gn-seqTitle">عنوان العمود</label><input type="text" id="gn-seqTitle" value="م"></div>
+      </div>
+      <div class="row"><button class="btn" id="gn-seqGo" type="button">طلّع المتسلسلة</button></div>
+    </section>
+
+    <section class="card" id="gn-tpl" hidden>
+      <h2>أعمدة النموذج</h2>
+      <p class="sub">كل سطر عمود. اكتب اسم العمود، وبعده | وبعده القيم المنسدلة مفصولة بفاصلة. لو مفيش | يبقى العمود كتابة حرة.</p>
+      <div class="field"><label for="gn-fields">الأعمدة</label>
+        <textarea id="gn-fields" rows="6" dir="rtl">الاسم
+القسم | مبيعات, تسويق, مالية, مخازن, خدمة عملاء
+الحالة | جديد, متوقع, خلاص
+المبلغ</textarea></div>
+      <div class="row"><button class="btn" id="gn-tplGo" type="button">اعمل النموذج</button></div>
+      <div class="err" id="gn-error2"></div>
+    </section>
+
+    <section class="card" id="gn-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="gn-resSub"></p>
+      <div class="stats" id="gn-stats"></div>
+      <div class="preview" id="gn-preview"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="gn-dl" type="button">تنزيل Excel (.xlsx)</button></div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -1270,6 +1328,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

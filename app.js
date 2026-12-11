@@ -2341,6 +2341,235 @@
   root.XTN = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — بيانات تجريبية: توليد بيانات وهمية، أرقام متسلسلة، نموذج إدخال بقوائم منسدلة. */
+(function (root) {
+  'use strict';
+
+  var XT = root.XT || (typeof require === 'function' ? require('./core-tools.js') : null);
+
+  var FIRST = ['أحمد', 'محمد', 'مصطفى', 'سارة', 'منى', 'يوسف', 'خالد', 'نورهان', 'إبراهيم', 'هبة', 'عمر', 'دعاء', 'طارق', 'أمنية', 'حسن', 'ريم'];
+  var LAST = ['علي', 'حسن', 'سعيد', 'محمود', 'فتحي', 'كمال', 'رمضان', 'شعبان', 'عادل', 'جمال', 'سليمان', 'منصور', 'عبد الله', 'الشريف'];
+  var CITY = ['القاهرة', 'الجيزة', 'الإسكندرية', 'الفيوم', 'أسيوط', 'طنطا', 'المنصورة', 'بورسعيد', 'أسوان', 'الزقازيق', 'شبين الكوم', 'دمياط'];
+  var DEPT = ['مبيعات', 'تسويق', 'مالية', 'مخازن', 'خدمة عملاء', 'تقنية'];
+  var STATUS = ['جديد', 'متوقع', 'خلاص', 'ملغي'];
+
+  function rnd(seedBox) {
+    seedBox.s = (seedBox.s * 1103515245 + 12345) & 0x7fffffff;
+    return seedBox.s / 0x7fffffff;
+  }
+  function pick(arr, seedBox) { return arr[Math.floor(rnd(seedBox) * arr.length) % arr.length]; }
+  function intBetween(a, b, seedBox) { return a + Math.floor(rnd(seedBox) * (b - a + 1)); }
+
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  function addMonths(base, n) {
+    var day = base.getDate();
+    var nd = new Date(base.getFullYear(), base.getMonth() + n, 1);
+    var last = new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate();
+    nd.setDate(Math.min(day, last));
+    return nd;
+  }
+  function isoDate(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+
+  var TYPES = {
+    name: 'اسم عربي', email: 'إيميل', phone: 'موبايل مصري', city: 'مدينة', dept: 'قسم',
+    date: 'تاريخ', amount: 'مبلغ', int: 'رقم صحيح', percent: 'نسبة', status: 'حالة', code: 'كود'
+  };
+
+  function fakeData(opts) {
+    opts = opts || {};
+    var rowsCount = Math.max(1, Math.min(5000, +opts.rows || 20));
+    var cols = opts.cols || [{ key: 'name', title: 'الاسم' }];
+    var seedBox = { s: (+opts.seed || 42) & 0x7fffffff || 42 };
+    var out = [cols.map(function (c) { return c.title; })];
+    for (var r = 0; r < rowsCount; r++) {
+      var line = [];
+      for (var k = 0; k < cols.length; k++) {
+        var key = cols[k].key;
+        if (key === 'name') line.push(pick(FIRST, seedBox) + ' ' + pick(LAST, seedBox));
+        else if (key === 'email') line.push('user' + (1000 + r) + '@example.com');
+        else if (key === 'phone') line.push('01' + intBetween(0, 2, seedBox) + intBetween(10000000, 99999999, seedBox));
+        else if (key === 'city') line.push(pick(CITY, seedBox));
+        else if (key === 'dept') line.push(pick(DEPT, seedBox));
+        else if (key === 'date') {
+          var d = new Date(2025, 0, 1);
+          d.setDate(d.getDate() + intBetween(0, 700, seedBox));
+          line.push(isoDate(d));
+        } else if (key === 'amount') line.push(Math.round(intBetween(500, 50000, seedBox)) / 1);
+        else if (key === 'int') line.push(intBetween(1, 1000, seedBox));
+        else if (key === 'percent') line.push(Math.round(intBetween(0, 10000, seedBox)) / 10000);
+        else if (key === 'status') line.push(pick(STATUS, seedBox));
+        else if (key === 'code') line.push('C-' + (1000 + r));
+        else line.push('');
+      }
+      out.push(line);
+    }
+    return { rows: out, report: { rows: rowsCount, cols: cols.length } };
+  }
+
+  /* ---------- أرقام متسلسلة ---------- */
+
+  function sequence(opts) {
+    opts = opts || {};
+    var count = Math.max(1, Math.min(5000, +opts.count || 10));
+    var kind = opts.kind || 'numbers';
+    var title = opts.title || 'م';
+    var out = [[title]];
+    var i, v;
+
+    if (kind === 'dates') {
+      var start = opts.start ? new Date(opts.start) : new Date(2025, 0, 1);
+      if (isNaN(start.getTime())) start = new Date(2025, 0, 1);
+      var step = Math.max(1, +opts.step || 1);
+      var unit = opts.unit || 'day';
+      for (i = 0; i < count; i++) {
+        var d = new Date(start.getTime());
+        if (unit === 'day') d.setDate(d.getDate() + i * step);
+        else if (unit === 'week') d.setDate(d.getDate() + i * step * 7);
+        else if (unit === 'month') d = addMonths(start, i * step);
+        else if (unit === 'year') d = addMonths(start, i * step * 12);
+        out.push([isoDate(d)]);
+      }
+    } else {
+      var from = opts.start === '' || opts.start === undefined ? 1 : +opts.start;
+      if (!isFinite(from)) from = 1;
+      var inc = opts.step === '' || opts.step === undefined ? 1 : +opts.step;
+      if (!isFinite(inc)) inc = 1;
+      var prefix = opts.prefix || '';
+      for (i = 0; i < count; i++) {
+        v = from + i * inc;
+        out.push([prefix ? prefix + v : v]);
+      }
+    }
+    return { rows: out, report: { count: count, kind: kind } };
+  }
+
+  /* ---------- نموذج إدخال جاهز (xlsx بقوائم منسدلة، مبني XML بإيدينا) ---------- */
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function colName(i) {
+    var s = '', n = i + 1;
+    while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  }
+  function sheetXml(rows, validations) {
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+    rows.forEach(function (row, r) {
+      x += '<row r="' + (r + 1) + '">';
+      row.forEach(function (v, c) {
+        if (v === null || v === undefined || v === '') return;
+        var ref = colName(c) + (r + 1);
+        var style = r === 0 ? ' s="1"' : '';
+        if (typeof v === 'number') x += '<c r="' + ref + '"' + style + '><v>' + v + '</v></c>';
+        else x += '<c r="' + ref + '"' + style + ' t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+      });
+      x += '</row>';
+    });
+    x += '</sheetData>';
+    if (validations && validations.length) {
+      x += '<dataValidations count="' + validations.length + '">';
+      validations.forEach(function (v) {
+        x += '<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="' + v.range + '"><formula1>' + esc(v.formula) + '</formula1></dataValidation>';
+      });
+      x += '</dataValidations>';
+    }
+    return x + '</worksheet>';
+  }
+
+  function buildTemplateXlsx(opts) {
+    opts = opts || {};
+    var dataSheet = XT.safeSheetName(opts.dataSheet || 'البيانات', {});
+    var listSheet = XT.safeSheetName(opts.listSheet || 'القوائم', { 'البيانات': true });
+    var fields = (opts.fields || []).filter(function (f) { return f && f.title; });
+    if (!fields.length) fields = [{ title: 'الاسم' }, { title: 'القسم', list: ['أ', 'ب'] }];
+
+    var header = fields.map(function (f) { return f.title; });
+    var dataRows = [header];
+    for (var i = 0; i < 50; i++) dataRows.push(fields.map(function () { return ''; }));
+
+    var lists = [];
+    var listRows = [];
+    var maxLen = 0;
+    fields.forEach(function (f) {
+      if (f.list && f.list.length) {
+        var col = lists.length;
+        lists.push({ col: col, items: f.list, title: f.title });
+        if (f.list.length > maxLen) maxLen = f.list.length;
+      }
+    });
+    listRows.push(lists.map(function (l) { return l.title; }));
+    for (var r = 0; r < maxLen; r++) {
+      listRows.push(lists.map(function (l) { return l.items[r] === undefined ? '' : l.items[r]; }));
+    }
+
+    var validations = [];
+    fields.forEach(function (f, idx) {
+      if (!f.list || !f.list.length) return;
+      var li = -1;
+      lists.forEach(function (l, k) { if (l.title === f.title) li = k; });
+      if (li < 0) return;
+      var range = colName(idx) + '2:' + colName(idx) + '51';
+      validations.push({
+        range: range,
+        formula: listSheet + '!$' + colName(li) + '$2:$' + colName(li) + '$' + (f.list.length + 1)
+      });
+    });
+
+    var files = [];
+    function add(name, text) { files.push({ name: name, data: new TextEncoder().encode(text) }); }
+
+    add('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      '</Types>');
+
+    add('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>');
+
+    add('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheets><sheet name="' + esc(dataSheet) + '" sheetId="1" r:id="rId1"/><sheet name="' + esc(listSheet) + '" sheetId="2" r:id="rId2"/></sheets>' +
+      '</workbook>');
+
+    add('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>');
+
+    add('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+      '</styleSheet>');
+
+    add('xl/worksheets/sheet1.xml', sheetXml(dataRows, validations));
+    add('xl/worksheets/sheet2.xml', sheetXml(listRows, []));
+
+    return { bytes: XT.zipStore(files), report: { fields: fields.length, lists: lists.length, validations: validations.length } };
+  }
+
+  var api = {
+    TYPES: TYPES, fakeData: fakeData, sequence: sequence, buildTemplateXlsx: buildTemplateXlsx,
+    FIRST: FIRST, CITY: CITY, DEPT: DEPT, STATUS: STATUS
+  };
+  root.XTG = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
 /* رسوم بيانية SVG بدون أي مكتبة خارجية — كلها نص جوه الصفحة. */
 (function (root) {
   'use strict';
@@ -2621,13 +2850,15 @@
     'textclean', 'hamza', 'mojibake', 'names', 'tashkeel',
     'transpose', 'unpivot', 'fillcells', 'splitrows',
     'fgen', 'fvalues', 'fexplain',
-    'numbers', 'percent', 'units'];
+    'numbers', 'percent', 'units',
+    'fakedata', 'sequence', 'template'];
   var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns', mergesheets: 'sheets', extract: 'sheets',
     filter: 'extra', lookup: 'extra', freq: 'extra', dash: 'extra', cond: 'extra', summary: 'extra',
     textclean: 'text', hamza: 'text', mojibake: 'text', names: 'text', tashkeel: 'text',
     transpose: 'rows', unpivot: 'rows', fillcells: 'rows', splitrows: 'rows',
     fgen: 'formulas', fvalues: 'formulas', fexplain: 'formulas',
-    numbers: 'numbers', percent: 'numbers', units: 'numbers' };
+    numbers: 'numbers', percent: 'numbers', units: 'numbers',
+    fakedata: 'gen', sequence: 'gen', template: 'gen' };
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -2647,6 +2878,7 @@
     if (VIEW_MAP[h] === 'rows' && typeof window.XTRW_MODE === 'function') window.XTRW_MODE(h);
     if (VIEW_MAP[h] === 'formulas' && typeof window.XTFM_MODE === 'function') window.XTFM_MODE(h);
     if (VIEW_MAP[h] === 'numbers' && typeof window.XTNV_MODE === 'function') window.XTNV_MODE(h);
+    if (VIEW_MAP[h] === 'gen' && typeof window.XTGN_MODE === 'function') window.XTGN_MODE(h);
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
       var r = a.getAttribute('data-route');
       if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -3349,6 +3581,7 @@
     if (typeof window.XTUI_INIT6 === 'function') window.XTUI_INIT6();
     if (typeof window.XTUI_INIT7 === 'function') window.XTUI_INIT7();
     if (typeof window.XTUI_INIT8 === 'function') window.XTUI_INIT8();
+    if (typeof window.XTUI_INIT9 === 'function') window.XTUI_INIT9();
     route();
   });
 })();
@@ -5049,4 +5282,115 @@
 
   window.XTUI_INIT8 = function () { init(); };
   window.XTNV_MODE = applyMode;
+})();
+/* أدوات إكسل — واجهة بيانات تجريبية: بيانات وهمية، أرقام متسلسلة، نموذج إدخال. */
+(function () {
+  'use strict';
+  var U = window.__UI, XT = window.XT, XTG = window.XTG;
+  var $ = U.$;
+
+  var MODES = {
+    fakedata: { title: 'توليد بيانات وهمية', sub: 'أسماء وأرقام وتواريخ عشوائية لملف تجريبي — مفيش بيانات حقيقية لأي حد.' },
+    sequence: { title: 'أرقام متسلسلة', sub: 'ترقيم صفوف، أو تواريخ متتابعة بخطوة تختارها (يوم/أسبوع/شهر/سنة).' },
+    template: { title: 'نموذج إدخال جاهز', sub: 'ملف فيه العناوين وقوائم منسدلة جاهزة، تكتب فيه على طول من غير ما تكتب القيم بإيدك.' }
+  };
+
+  var st = { mode: 'fakedata', out: null };
+
+  var ORDER = ['name', 'email', 'phone', 'city', 'dept', 'date', 'amount', 'int', 'percent', 'status', 'code'];
+
+  function applyMode(mode) {
+    st.mode = MODES[mode] ? mode : 'fakedata';
+    $('gn-title').textContent = MODES[st.mode].title;
+    $('gn-sub').textContent = MODES[st.mode].sub;
+    $('gn-fake').hidden = st.mode !== 'fakedata';
+    $('gn-seq').hidden = st.mode !== 'sequence';
+    $('gn-tpl').hidden = st.mode !== 'template';
+    $('gn-results').hidden = true;
+  }
+
+  function cols() {
+    return Array.prototype.slice.call($('gn-cols').querySelectorAll('input[type=checkbox]'))
+      .filter(function (c) { return c.checked; })
+      .map(function (c) { return { key: c.value, title: XTG.TYPES[c.value] }; });
+  }
+
+  function seqUnit() { $('gn-unitField').hidden = $('gn-seqKind').value !== 'dates'; }
+
+  function init() {
+    var box = $('gn-cols');
+    ORDER.forEach(function (k, i) {
+      var lab = document.createElement('label');
+      lab.className = 'chk';
+      lab.innerHTML = '<input type="checkbox" value="' + k + '"' + (i < 4 ? ' checked' : '') + '><span>' + U.esc(XTG.TYPES[k]) + '</span>';
+      box.appendChild(lab);
+    });
+
+    $('gn-seqKind').addEventListener('change', seqUnit);
+    seqUnit();
+
+    $('gn-fakeGo').addEventListener('click', function () {
+      var list = cols();
+      if (!list.length) { U.showErr('gn-error', 'اختار عمود واحد على الأقل.'); return; }
+      U.showErr('gn-error', '');
+      var res = XTG.fakeData({ rows: +$('gn-rows').value || 20, seed: +$('gn-seed').value || 42, cols: list });
+      st.out = { rows: res.rows, name: 'بيانات تجريبية' };
+      U.stats('gn-stats', [
+        { value: res.report.rows, label: 'صف', good: true },
+        { value: res.report.cols, label: 'عمود' }
+      ]);
+      $('gn-resSub').textContent = 'اتولد ' + res.report.rows + ' صف في ' + res.report.cols + ' عمود. نفس البذرة بتطلع نفس البيانات كل مرة.';
+      $('gn-preview').innerHTML = U.previewTable(res.rows, 8, 8);
+      $('gn-results').hidden = false;
+    });
+
+    $('gn-seqGo').addEventListener('click', function () {
+      var kind = $('gn-seqKind').value;
+      var res = XTG.sequence({
+        kind: kind,
+        count: +$('gn-count').value || 10,
+        start: $('gn-start').value,
+        step: $('gn-step').value,
+        unit: $('gn-unit').value,
+        prefix: $('gn-prefix').value,
+        title: $('gn-seqTitle').value || 'م'
+      });
+      st.out = { rows: res.rows, name: 'متسلسلة' };
+      U.stats('gn-stats', [{ value: res.report.count, label: 'قيمة', good: true }]);
+      $('gn-resSub').textContent = kind === 'dates' ? 'تواريخ متتابعة، أولها ' + (res.rows[1] ? res.rows[1][0] : '') + '.'
+        : 'أرقام متتابعة، أولها ' + (res.rows[1] ? res.rows[1][0] : '') + '.';
+      $('gn-preview').innerHTML = U.previewTable(res.rows, 12, 3);
+      $('gn-results').hidden = false;
+    });
+
+    $('gn-tplGo').addEventListener('click', function () {
+      var lines = $('gn-fields').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+      if (!lines.length) { U.showErr('gn-error2', 'اكتب عمود واحد على الأقل.'); return; }
+      var fields = lines.map(function (line) {
+        var parts = line.split('|');
+        var title = parts[0].trim();
+        var list = (parts[1] || '').split(/[,،]/).map(function (s) { return s.trim(); }).filter(Boolean);
+        return { title: title, list: list };
+      });
+      U.showErr('gn-error2', '');
+      var res = XTG.buildTemplateXlsx({ fields: fields });
+      st.out = { bytes: res.bytes, name: 'نموذج إدخال' };
+      U.stats('gn-stats', [
+        { value: res.report.fields, label: 'عمود', good: true },
+        { value: res.report.validations, label: 'قائمة منسدلة' }
+      ]);
+      $('gn-resSub').textContent = 'النموذج جاهز: ' + res.report.fields + ' عمود، منهم ' + res.report.validations + ' بقائمة منسدلة. القيم نفسها في شيت «القوائم» عشان تعدّلها بسهولة.';
+      $('gn-preview').innerHTML = U.previewTable([fields.map(function (f) { return f.title; })].concat([fields.map(function () { return ''; })]), 4, 8);
+      $('gn-results').hidden = false;
+    });
+
+    $('gn-dl').addEventListener('click', function () {
+      if (!st.out) return;
+      var data = st.out.bytes ? st.out.bytes : new Uint8Array(XT.writeWorkbook(XT.wbFromSheets([{ name: st.out.name, rows: st.out.rows }])));
+      U.download(st.out.name + '.xlsx', new Uint8Array(data), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+  }
+
+  window.XTUI_INIT9 = function () { init(); };
+  window.XTGN_MODE = applyMode;
 })();
