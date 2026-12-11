@@ -91,7 +91,7 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">4. تحليل <span class="gcount">3 شغالة من 6</span></h2>
+      <h2 class="gh">4. تحليل <span class="gcount">6 شغالة من 6</span></h2>
       <div class="tools">
         <a class="tool-card" href="#/pivot"><div class="t">جدول محوري <span class="pill live">شغالة</span></div>
           <div class="d">صفوف وأعمدة وقيمة، ومجموع أو متوسط أو عدد، مع إجماليات ورسم.</div></a>
@@ -99,26 +99,26 @@
           <div class="d">مجموع/عدد/متوسط/أكبر/أصغر لكل مجموعة، في جدول واحد ورسم.</div></a>
         <a class="tool-card" href="#/stats"><div class="t">إحصاءات <span class="pill live">شغالة</span></div>
           <div class="d">مجموع، متوسط، وسيط، أكبر وأصغر، عدد، فاضي، وانحراف معياري لكل عمود.</div></a>
-        <div class="tool-card soon"><div class="t">تصفية وفرز <span class="pill">قريب</span></div>
-          <div class="d">فلترة الصفوف وترتيبها قبل أي تحليل.</div></div>
-        <div class="tool-card soon"><div class="t">بديل VLOOKUP <span class="pill">قريب</span></div>
-          <div class="d">هات قيمة من شيت تاني بالمفتاح، من غير معادلات.</div></div>
-        <div class="tool-card soon"><div class="t">عدّ التكرار <span class="pill">قريب</span></div>
-          <div class="d">كل قيمة ظهرت كام مرة، مرتبة.</div></div>
+        <a class="tool-card" href="#/filter"><div class="t">تصفية وفرز <span class="pill live">شغالة</span></div>
+          <div class="d">صفّي بشرط (يساوي/يحتوي/أكبر…) وارتّب حسب أي عمود، ونزّل الناتج.</div></a>
+        <a class="tool-card" href="#/lookup"><div class="t">بديل VLOOKUP <span class="pill live">شغالة</span></div>
+          <div class="d">هات قيمة من ملف تاني بالمفتاح، من غير معادلات.</div></a>
+        <a class="tool-card" href="#/freq"><div class="t">عدّ التكرار <span class="pill live">شغالة</span></div>
+          <div class="d">كل قيمة ظهرت كام مرة ونسبتها، مع رسم.</div></a>
       </div>
     </div>
 
     <div class="group">
-      <h2 class="gh">5. عرض <span class="gcount">1 شغالة من 4</span></h2>
+      <h2 class="gh">5. عرض <span class="gcount">4 شغالة من 4</span></h2>
       <div class="tools">
         <a class="tool-card" href="#/chart"><div class="t">رسوم بيانية <span class="pill live">شغالة</span></div>
           <div class="d">أعمدة أو خط أو دائري من بياناتك، رسم SVG جوه الصفحة من غير أي مكتبة.</div></a>
-        <div class="tool-card soon"><div class="t">لوحة مؤشرات <span class="pill">قريب</span></div>
-          <div class="d">أرقام أساسية ورسوم في صفحة واحدة.</div></div>
-        <div class="tool-card soon"><div class="t">تنسيق شرطي <span class="pill">قريب</span></div>
-          <div class="d">لوّن الصفوف اللي تحقق شرط قبل التنزيل.</div></div>
-        <div class="tool-card soon"><div class="t">ملخص تلقائي <span class="pill">قريب</span></div>
-          <div class="d">ملخص مكتوب بالأرقام المهمة في الملف.</div></div>
+        <a class="tool-card" href="#/dash"><div class="t">لوحة مؤشرات <span class="pill live">شغالة</span></div>
+          <div class="d">أرقام أساسية ورسم وتوب 5 من عمود تصنيف وقيمة.</div></a>
+        <a class="tool-card" href="#/cond"><div class="t">تنسيق شرطي <span class="pill live">شغالة</span></div>
+          <div class="d">لوّن الصفوف اللي تحقق شرط، ونزّل نسخة فيها عمود تمييز.</div></a>
+        <a class="tool-card" href="#/summary"><div class="t">ملخص تلقائي <span class="pill live">شغالة</span></div>
+          <div class="d">ملخص مكتوب بالأرقام المهمة في الملف.</div></a>
       </div>
     </div>
 
@@ -854,6 +854,102 @@
       <div class="row" style="margin-top:16px"><button class="btn" id="cs-dl" type="button">تنزيل تقرير الفروق (.xlsx)</button></div>
     </section>
   </section>
+  <!-- ================= تصفية/بحث/عدّ/لوحة/تنسيق/ملخص ================= -->
+  <section class="view" id="view-extra" hidden>
+    <div class="tool-head"><h1 id="ex-title">تصفية وفرز</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title" id="ex-sub"></p>
+
+    <section class="card">
+      <div id="ex-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div><div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="ex-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="ex-filebox" class="filebox">
+        <div><div class="name" id="ex-fname"></div><div class="meta" id="ex-fmeta"></div></div>
+        <button class="btn ghost" id="ex-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="ex-error"></div>
+    </section>
+
+    <section class="card" id="ex-options" hidden>
+      <h2>الإعدادات</h2>
+      <div class="field" id="ex-sheetField"><label for="ex-sheet">الشيت</label><select id="ex-sheet"></select></div>
+
+      <div id="ex-filter">
+        <div class="two">
+          <div class="field"><label for="ex-f1col">تصفية — العمود</label><select id="ex-f1col"></select></div>
+          <div class="field"><label for="ex-f1op">الشرط</label><select id="ex-f1op"><option value="eq">يساوي</option><option value="neq">لا يساوي</option><option value="contains">يحتوي</option>
+            <option value="notContains">ما يحتويش</option><option value="gt">أكبر من</option><option value="lt">أصغر من</option>
+            <option value="gte">أكبر أو يساوي</option><option value="lte">أصغر أو يساوي</option><option value="blank">فاضي</option><option value="notBlank">مش فاضي</option></select></div>
+        </div>
+        <div class="field"><label for="ex-f1val">القيمة</label><input type="text" id="ex-f1val" placeholder="اتركها فاضية لو الشرط فاضي/مش فاضي"></div>
+        <div class="two">
+          <div class="field"><label for="ex-sortcol">ترتيب حسب</label><select id="ex-sortcol"></select></div>
+          <div class="field"><label for="ex-sortdir">الاتجاه</label><select id="ex-sortdir"><option value="asc">تصاعدي</option><option value="desc">تنازلي</option></select></div>
+        </div>
+      </div>
+
+      <div id="ex-lookup" hidden>
+        <div class="field"><label>ملف جدول البحث</label>
+          <div id="ex-lookup-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف البحث">
+            <div class="big">اسحب ملف البحث هنا</div><div class="small">الملف اللي فيه القيم اللي عايز تجيبها</div>
+            <div><span class="btn">اختار ملف</span></div>
+          </div>
+          <input type="file" id="ex-lookup-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+          <div id="ex-lookup-box" class="filebox"><div><div class="name" id="ex-lookup-name"></div><div class="meta" id="ex-lookup-meta"></div></div></div>
+        </div>
+        <div class="field"><label for="ex-lookup-sheet">شيت البحث</label><select id="ex-lookup-sheet"></select></div>
+        <div class="two">
+          <div class="field"><label for="ex-key-main">عمود المفتاح عندك</label><select id="ex-key-main"></select></div>
+          <div class="field"><label for="ex-key-lookup">عمود المفتاح في جدول البحث</label><select id="ex-key-lookup"></select></div>
+        </div>
+        <div class="field"><label for="ex-val-lookup">العمود اللي عايز تجيبه</label><select id="ex-val-lookup"></select></div>
+      </div>
+
+      <div id="ex-freq" hidden>
+        <div class="field"><label for="ex-freqcol">العمود</label><select id="ex-freqcol"></select></div>
+      </div>
+
+      <div id="ex-dash" hidden>
+        <div class="two">
+          <div class="field"><label for="ex-catcol">عمود التصنيف</label><select id="ex-catcol"></select></div>
+          <div class="field"><label for="ex-valcol">عمود القيمة</label><select id="ex-valcol"></select></div>
+        </div>
+      </div>
+
+      <div id="ex-cond" hidden>
+        <div class="two">
+          <div class="field"><label for="ex-condcol">العمود</label><select id="ex-condcol"></select></div>
+          <div class="field"><label for="ex-condop">الشرط</label><select id="ex-condop"><option value="eq">يساوي</option><option value="neq">لا يساوي</option><option value="contains">يحتوي</option>
+            <option value="notContains">ما يحتويش</option><option value="gt">أكبر من</option><option value="lt">أصغر من</option>
+            <option value="gte">أكبر أو يساوي</option><option value="lte">أصغر أو يساوي</option><option value="blank">فاضي</option><option value="notBlank">مش فاضي</option></select></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="ex-condval">القيمة</label><input type="text" id="ex-condval"></div>
+          <div class="field"><label for="ex-condcolor">اللون</label><select id="ex-condcolor">
+            <option value="warn">أصفر تحذيري</option><option value="bad">أحمر</option><option value="good">أخضر</option><option value="info">أزرق</option>
+          </select></div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:14px"><button class="btn" id="ex-run" type="button">نفّذ</button></div>
+      <div class="err" id="ex-error2"></div>
+    </section>
+
+    <section class="card" id="ex-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="ex-resSub"></p>
+      <div class="stats" id="ex-stats"></div>
+      <div id="ex-summary" class="summarybox" hidden></div>
+      <div class="chartbox" id="ex-chart" hidden></div>
+      <div id="ex-table"></div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn" id="ex-dl" type="button">تنزيل Excel (.xlsx)</button>
+        <button class="btn ghost" id="ex-print" type="button">نسخة طباعة</button>
+      </div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -863,6 +959,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

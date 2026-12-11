@@ -172,3 +172,10 @@
     border-radius:999px;padding:2px 9px}
   .chartbox{margin-top:10px;border:1px solid var(--line);border-radius:11px;background:#fff;padding:8px;overflow:hidden}
   .chartbox svg{display:block;max-width:100%;height:auto}
+  .summarybox{background:#fbfdfc;border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin:10px 0}
+  .summarybox p{margin:0 0 6px;font-size:.92rem;line-height:1.6}
+  .summarybox p:last-child{margin-bottom:0}
+  tr.rowwarn td{background:#fff8e1}
+  tr.rowbad td{background:#fdecec}
+  tr.rowgood td{background:#eefaf0}
+  tr.rowinfo td{background:#eaf2fd}

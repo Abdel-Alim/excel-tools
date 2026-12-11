@@ -1391,6 +1391,193 @@
   root.XTR = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — تصفية وفرز، بديل VLOOKUP، عدّ التكرار، لوحة مؤشرات، تنسيق شرطي، ملخص. */
+(function (root) {
+  'use strict';
+
+  var XT = root.XT || (typeof require === 'function' ? require('./core-tools.js') : null);
+  var XA = root.XA || (typeof require === 'function' ? require('./core-analysis.js') : null);
+
+  var OPS = {
+    eq: 'يساوي', neq: 'لا يساوي', contains: 'يحتوي', notContains: 'ما يحتويش',
+    gt: 'أكبر من', lt: 'أصغر من', gte: 'أكبر أو يساوي', lte: 'أصغر أو يساوي',
+    blank: 'فاضي', notBlank: 'مش فاضي'
+  };
+
+  function text(v) { return XT.toText(v).replace(/\s+/g, ' ').trim(); }
+
+  function test(v, op, target) {
+    var s = text(v);
+    var n = XA.toNum(v);
+    var t = target === undefined || target === null ? '' : String(target).trim();
+    var tn = XA.toNum(t);
+    switch (op) {
+      case 'eq': return s !== '' && (n !== null && tn !== null ? n === tn : s === t);
+      case 'neq': return s !== '' && !(n !== null && tn !== null ? n === tn : s === t);
+      case 'contains': return t !== '' && s.indexOf(t) >= 0;
+      case 'notContains': return t !== '' && s.indexOf(t) < 0;
+      case 'gt': return n !== null && tn !== null && n > tn;
+      case 'lt': return n !== null && tn !== null && n < tn;
+      case 'gte': return n !== null && tn !== null && n >= tn;
+      case 'lte': return n !== null && tn !== null && n <= tn;
+      case 'blank': return s === '';
+      case 'notBlank': return s !== '';
+      default: return true;
+    }
+  }
+
+  /* ---------- تصفية وفرز ---------- */
+
+  function filterSort(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var header = headerRow ? (rows[0] || []) : null;
+    var body = headerRow ? rows.slice(1) : rows.slice();
+    var filters = (opts.filters || []).filter(function (f) { return f && f.col !== null && f.col !== undefined; });
+    var kept = body.filter(function (r) {
+      return filters.every(function (f) { return test(r[f.col], f.op, f.value); });
+    });
+    var sort = opts.sort;
+    if (sort && sort.col !== null && sort.col !== undefined) {
+      var dir = sort.dir === 'desc' ? -1 : 1;
+      kept.sort(function (a, b) {
+        var av = a[sort.col], bv = b[sort.col];
+        var an = XA.toNum(av), bn = XA.toNum(bv);
+        var cmp;
+        if (an !== null && bn !== null) cmp = an - bn;
+        else cmp = text(av).localeCompare(text(bv), 'ar');
+        return cmp * dir;
+      });
+    }
+    return {
+      rows: (header ? [header] : []).concat(kept),
+      report: { before: body.length, after: kept.length, filters: filters.length, sorted: !!sort }
+    };
+  }
+
+  /* ---------- بديل VLOOKUP ---------- */
+
+  function lookupRows(mainRows, lookupRowsIn, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var mainHeader = headerRow ? (mainRows[0] || []) : null;
+    var mainBody = headerRow ? mainRows.slice(1) : mainRows.slice();
+    var lookHeader = headerRow ? (lookupRowsIn[0] || []) : null;
+    var lookBody = headerRow ? lookupRowsIn.slice(1) : lookupRowsIn.slice();
+    var map = {}, matched = 0, missing = 0, dups = 0;
+    lookBody.forEach(function (r) {
+      var k = text(r[opts.lookupKey]);
+      if (k === '') return;
+      if (Object.prototype.hasOwnProperty.call(map, k)) { dups++; return; }
+      map[k] = r;
+    });
+    var name = opts.newName || (lookHeader && text(lookHeader[opts.lookupValue])) || 'قيمة من الجدول';
+    var out = mainBody.map(function (r) {
+      var k = text(r[opts.mainKey]);
+      var hit = map[k];
+      if (hit) matched++; else missing++;
+      return (r || []).concat([hit ? hit[opts.lookupValue] : null]);
+    });
+    var header = (mainHeader || []).concat([name]);
+    return {
+      rows: [header].concat(out),
+      report: { matched: matched, missing: missing, duplicateKeys: dups, column: name, rows: mainBody.length }
+    };
+  }
+
+  /* ---------- عدّ التكرار ---------- */
+
+  function freqTable(rows, colIndex, opts) {
+    opts = opts || {};
+    var p = { headerRow: opts.headerRow !== false };
+    var g = XA.groupBy(rows, { keyIndex: colIndex, valueIndex: null, aggs: ['count'], headerRow: p.headerRow });
+    var total = g.totals.rows || 1;
+    return {
+      column: g.keyName,
+      total: g.totals.rows,
+      items: g.groups.map(function (x) { return { value: x.key, count: x.count, pct: x.count / total * 100 }; }),
+      distinct: g.groups.length
+    };
+  }
+
+  /* ---------- لوحة مؤشرات ---------- */
+
+  function dashboard(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var stats = XA.columnStats(rows, opts.valueIndex, { headerRow: headerRow });
+    var g = XA.groupBy(rows, { keyIndex: opts.catIndex, valueIndex: opts.valueIndex, aggs: ['sum', 'count'], headerRow: headerRow });
+    var top = g.groups.slice(0, 5);
+    return {
+      rows: stats.rows, columns: XT.maxWidth(rows),
+      valueName: stats.name, catName: g.keyName,
+      sum: stats.sum, mean: stats.mean, max: stats.max, min: stats.min, blanks: stats.blanks, distinct: stats.distinct,
+      groups: g.groups, top: top, groupsCount: g.groups.length
+    };
+  }
+
+  /* ---------- تنسيق شرطي ---------- */
+
+  function condRows(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var header = headerRow ? (rows[0] || []).slice() : null;
+    var body = headerRow ? rows.slice(1) : rows.slice();
+    var col = opts.col, op = opts.op, val = opts.value;
+    var label = opts.label || 'تمييز';
+    var hits = 0;
+    var out = body.map(function (r) {
+      var hit = test(r[col], op, val);
+      if (hit) hits++;
+      return (r || []).concat([hit ? '✔' : '']);
+    });
+    return {
+      rows: (header ? [header.concat([label])] : []).concat(out),
+      flags: out.map(function (r) { return r[r.length - 1] === '✔'; }),
+      report: { hits: hits, total: body.length, column: label }
+    };
+  }
+
+  /* ---------- ملخص تلقائي ---------- */
+
+  function summary(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var stats = XA.allStats(rows, { headerRow: headerRow });
+    var numeric = stats.filter(function (s) { return s.numeric > 0; });
+    var textCols = stats.filter(function (s) { return s.numeric === 0 && s.distinct > 0; });
+    var lines = [];
+    lines.push('عدد الصفوف: ' + (rows.length - (headerRow ? 1 : 0)) + ' — عدد الأعمدة: ' + XT.maxWidth(rows) + '.');
+    if (numeric.length) {
+      lines.push('أعمدة رقمية: ' + numeric.length + ' — ' + numeric.map(function (s) { return s.name; }).join('، ') + '.');
+      numeric.slice(0, 3).forEach(function (s) {
+        lines.push('• ' + s.name + ': مجموع ' + fmt(s.sum) + '، متوسط ' + fmt(s.mean) + '، أصغر ' + fmt(s.min) + '، أكبر ' + fmt(s.max) + '.');
+      });
+    }
+    if (textCols.length) {
+      lines.push('أعمدة نصية: ' + textCols.map(function (s) { return s.name + ' (قيم مختلفة: ' + s.distinct + ')'; }).join('، ') + '.');
+    }
+    var blanks = stats.reduce(function (a, s) { return a + s.blanks; }, 0);
+    lines.push('خلايا فاضية: ' + blanks + '.');
+    var most = textCols.slice().sort(function (a, b) { return b.distinct - a.distinct; })[0];
+    if (most && most.top.length) {
+      lines.push('أكتر قيمة تكرارًا في «' + most.name + '»: ' + most.top[0].value + ' (' + most.top[0].count + ' مرة).');
+    }
+    return { text: lines.join('\n'), lines: lines, stats: stats };
+  }
+
+  function fmt(n) {
+    if (n === null || n === undefined) return '—';
+    return Math.abs(n) >= 1000 ? Number(n.toFixed(0)).toLocaleString('en-US') : String(Number(n.toFixed(2)));
+  }
+
+  var api = {
+    OPS: OPS, test: test, filterSort: filterSort, lookupRows: lookupRows, freqTable: freqTable,
+    dashboard: dashboard, condRows: condRows, summary: summary
+  };
+  root.XE = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
 /* رسوم بيانية SVG بدون أي مكتبة خارجية — كلها نص جوه الصفحة. */
 (function (root) {
   'use strict';
@@ -1666,8 +1853,10 @@
   /* ---------- المسارات ---------- */
 
   var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare', 'pivot', 'group', 'stats', 'chart',
-    'splitcol', 'joincols', 'types', 'dates', 'mergesheets', 'extract', 'print', 'comparesheets'];
-  var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns', mergesheets: 'sheets', extract: 'sheets' };
+    'splitcol', 'joincols', 'types', 'dates', 'mergesheets', 'extract', 'print', 'comparesheets',
+    'filter', 'lookup', 'freq', 'dash', 'cond', 'summary'];
+  var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns', mergesheets: 'sheets', extract: 'sheets',
+    filter: 'extra', lookup: 'extra', freq: 'extra', dash: 'extra', cond: 'extra', summary: 'extra' };
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -1682,6 +1871,7 @@
     });
     if (VIEW_MAP[h] && typeof window.XTR_MODE === 'function') window.XTR_MODE(h);
     if (VIEW_MAP[h] === 'sheets' && typeof window.XTSH_MODE === 'function') window.XTSH_MODE(h);
+    if (VIEW_MAP[h] === 'extra' && typeof window.XTEX_MODE === 'function') window.XTEX_MODE(h);
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
       var r = a.getAttribute('data-route');
       if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -2379,6 +2569,7 @@
     if (typeof window.XTUI_INIT === 'function') window.XTUI_INIT();
     if (typeof window.XTUI_INIT2 === 'function') window.XTUI_INIT2();
     if (typeof window.XTUI_INIT3 === 'function') window.XTUI_INIT3();
+    if (typeof window.XTUI_INIT4 === 'function') window.XTUI_INIT4();
     route();
   });
 })();
@@ -3125,4 +3316,235 @@
     initCompareSheets();
   };
   window.XTSH_MODE = applyShMode;
+})();
+/* أدوات إكسل — تصفية وفرز، VLOOKUP، عدّ التكرار، لوحة مؤشرات، تنسيق شرطي، ملخص. */
+(function () {
+  'use strict';
+
+  var U = window.__UI, XT = window.XT, XA = window.XA, XE = window.XE, XC = window.XC;
+  var $ = U.$;
+
+  var MODES = {
+    filter: { title: 'تصفية وفرز', sub: 'اختار شرط واحد أو أكتر، وترتيب حسب عمود — والناتج ملف نضيف.' },
+    lookup: { title: 'بديل VLOOKUP', sub: 'هات قيمة من ملف تاني بالمفتاح: عندك كود وهات اسمه أو سعره، من غير معادلات.' },
+    freq: { title: 'عدّ التكرار', sub: 'كل قيمة في العمود ظهرت كام مرة، ونسبتها من الإجمالي.' },
+    dash: { title: 'لوحة مؤشرات', sub: 'أرقام أساسية ورسم وتوب 5 من عمود تصنيف وعمود قيمة.' },
+    cond: { title: 'تنسيق شرطي', sub: 'لوّن الصفوف اللي تحقق شرط، ونزّل نسخة فيها عمود تمييز.' },
+    summary: { title: 'ملخص تلقائي', sub: 'ملخص مكتوب بالأرقام المهمة في الملف من غير ما تعمل حاجة.' }
+  };
+
+  var st = { parsed: null, lookup: null, mode: 'filter', out: null, rows: null };
+
+  function rowsOf(parsed, sel) {
+    var s = parsed && parsed.sheets[+$(sel).value || 0];
+    return s ? s.rows : [];
+  }
+
+  function fillCols(sel, rows, withNone) {
+    var header = rows[0] || [];
+    var width = XT.maxWidth(rows);
+    sel.innerHTML = withNone ? '<option value="">— بدون —</option>' : '';
+    for (var i = 0; i < width; i++) {
+      var o = document.createElement('option');
+      o.value = i;
+      o.textContent = XT.toText(header[i]).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1));
+      sel.appendChild(o);
+    }
+  }
+
+  function applyMode(mode) {
+    st.mode = MODES[mode] ? mode : 'filter';
+    $('ex-title').textContent = MODES[st.mode].title;
+    $('ex-sub').textContent = MODES[st.mode].sub;
+    ['filter', 'lookup', 'freq', 'dash', 'cond'].forEach(function (m) { $('ex-' + m).hidden = st.mode !== m; });
+    $('ex-results').hidden = true;
+    $('ex-summary').hidden = true;
+    $('ex-chart').hidden = true;
+    $('ex-print').hidden = st.mode === 'summary';
+    $('ex-dl').hidden = st.mode === 'summary' || st.mode === 'dash';
+  }
+
+  function refreshCols() {
+    var rows = rowsOf(st.parsed, 'ex-sheet');
+    ['ex-f1col', 'ex-sortcol', 'ex-freqcol', 'ex-catcol', 'ex-valcol', 'ex-condcol', 'ex-key-main'].forEach(function (id) { fillCols($(id), rows); });
+    $('ex-sortcol').innerHTML = '<option value="">— من غير ترتيب —</option>' + $('ex-sortcol').innerHTML;
+    if (st.lookup) {
+      var lr = rowsOf(st.lookup, 'ex-lookup-sheet');
+      fillCols($('ex-key-lookup'), lr);
+      fillCols($('ex-val-lookup'), lr);
+    }
+  }
+
+  function showChart(el, kind, labels, values) {
+    el.hidden = false;
+    el.innerHTML = kind === 'pie' ? XC.pie(labels, values) : kind === 'line' ? XC.line(labels, values) : XC.bar(labels, values);
+  }
+
+  function init() {
+    U.bindDrop('ex-drop', 'ex-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('ex-error', 'مش قادرين نقرا الملف ده.'); return; }
+        st.parsed = ok[0];
+        U.showErr('ex-error', '');
+        $('ex-fname').textContent = ok[0].name;
+        $('ex-fmeta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('ex-drop').hidden = true;
+        $('ex-filebox').style.display = 'flex';
+        $('ex-sheet').innerHTML = ok[0].sheets.map(function (s, i) {
+          return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+        }).join('');
+        $('ex-options').hidden = false;
+        refreshCols();
+        applyMode(st.mode);
+      });
+    });
+
+    U.bindDrop('ex-lookup-drop', 'ex-lookup-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('ex-error2', 'مش قادرين نقرا ملف البحث.'); return; }
+        st.lookup = ok[0];
+        $('ex-lookup-name').textContent = ok[0].name;
+        $('ex-lookup-meta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('ex-lookup-box').style.display = 'flex';
+        $('ex-lookup-sheet').innerHTML = ok[0].sheets.map(function (s, i) {
+          return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+        }).join('');
+        refreshCols();
+      });
+    });
+
+    $('ex-sheet').addEventListener('change', refreshCols);
+    $('ex-lookup-sheet').addEventListener('change', refreshCols);
+    $('ex-reset').addEventListener('click', function () {
+      st.parsed = null;
+      $('ex-drop').hidden = false; $('ex-filebox').style.display = 'none';
+      $('ex-options').hidden = true; $('ex-results').hidden = true;
+    });
+
+    $('ex-run').addEventListener('click', function () {
+      if (!st.parsed) return;
+      var rows = rowsOf(st.parsed, 'ex-sheet');
+      if (!rows.length) { U.showErr('ex-error2', 'الشيت فاضي.'); return; }
+      U.showErr('ex-error2', '');
+      var html = '', aoa = null, name = MODES[st.mode].title;
+
+      if (st.mode === 'filter') {
+        var filters = [{ col: +$('ex-f1col').value, op: $('ex-f1op').value, value: $('ex-f1val').value }];
+        var sortCol = $('ex-sortcol').value;
+        var res = XE.filterSort(rows, { filters: filters, sort: sortCol === '' ? null : { col: +sortCol, dir: $('ex-sortdir').value } });
+        st.rows = res.rows; aoa = res.rows;
+        U.stats('ex-stats', [
+          { value: res.report.before, label: 'صف قبل' },
+          { value: res.report.after, label: 'صف بعد', good: true },
+          { value: res.report.before - res.report.after, label: 'صف اتشال' }
+        ]);
+        $('ex-resSub').textContent = 'اتصفّى ' + res.report.before + ' صف على ' + res.report.after + (sortCol === '' ? '' : ' — وات رتّب حسب ' + $('ex-sortcol').selectedOptions[0].textContent) + '.';
+        html = U.previewTable(res.rows, 12, 8);
+      } else if (st.mode === 'lookup') {
+        if (!st.lookup) { U.showErr('ex-error2', 'محتاجين ملف جدول البحث.'); return; }
+        var lrows = rowsOf(st.lookup, 'ex-lookup-sheet');
+        var out = XE.lookupRows(rows, lrows, {
+          mainKey: +$('ex-key-main').value, lookupKey: +$('ex-key-lookup').value,
+          lookupValue: +$('ex-val-lookup').value
+        });
+        st.rows = out.rows; aoa = out.rows;
+        U.stats('ex-stats', [
+          { value: out.report.matched, label: 'صف اتلقى له قيمة', good: true },
+          { value: out.report.missing, label: 'صف من غير قيمة' },
+          { value: out.report.duplicateKeys, label: 'مفتاح مكرر في البحث' }
+        ]);
+        $('ex-resSub').textContent = 'اتضاف عمود «' + out.report.column + '» لـ ' + out.report.rows + ' صف.';
+        html = U.previewTable(out.rows, 12, 8);
+      } else if (st.mode === 'freq') {
+        var fr = XE.freqTable(rows, +$('ex-freqcol').value);
+        st.rows = [['القيمة', 'التكرار', 'النسبة %']].concat(fr.items.map(function (x) { return [x.value, x.count, Number(x.pct.toFixed(1))]; }));
+        aoa = st.rows;
+        U.stats('ex-stats', [
+          { value: fr.distinct, label: 'قيم مختلفة' },
+          { value: fr.total, label: 'صف', good: true },
+          { value: fr.items[0] ? fr.items[0].value : '—', label: 'الأكتر تكرارًا' }
+        ]);
+        $('ex-resSub').textContent = 'عدّ التكرار في عمود «' + fr.column + '».';
+        html = U.tableFromAoA(st.rows.slice(0, 21));
+        showChart($('ex-chart'), 'bar', fr.items.slice(0, 12).map(function (x) { return x.value; }), fr.items.slice(0, 12).map(function (x) { return x.count; }));
+      } else if (st.mode === 'dash') {
+        var d = XE.dashboard(rows, { catIndex: +$('ex-catcol').value, valueIndex: +$('ex-valcol').value });
+        st.rows = null;
+        U.stats('ex-stats', [
+          { value: d.rows, label: 'صف' },
+          { value: XC.fmt(d.sum), label: 'مجموع ' + d.valueName },
+          { value: XC.fmt(d.mean), label: 'متوسط' },
+          { value: XC.fmt(d.max), label: 'أكبر قيمة' }
+        ]);
+        $('ex-resSub').textContent = d.groupsCount + ' مجموعة حسب «' + d.catName + '» — القيمة: ' + d.valueName + '.';
+        var topRows = [['التصنيف', 'المجموع', 'عدد الصفوف']].concat(d.top.map(function (g) { return [g.key, g.sum, g.rows]; }));
+        html = U.tableFromAoA(topRows);
+        showChart($('ex-chart'), 'bar', d.groups.slice(0, 12).map(function (g) { return g.key; }), d.groups.slice(0, 12).map(function (g) { return g.sum || 0; }));
+      } else if (st.mode === 'cond') {
+        var cr = XE.condRows(rows, { col: +$('ex-condcol').value, op: $('ex-condop').value, value: $('ex-condval').value });
+        st.rows = cr.rows; aoa = cr.rows; st.flags = cr.flags; st.color = $('ex-condcolor').value;
+        U.stats('ex-stats', [
+          { value: cr.report.hits, label: 'صف مطابق', good: true },
+          { value: cr.report.total - cr.report.hits, label: 'صف مش مطابق' }
+        ]);
+        $('ex-resSub').textContent = 'اتضاف عمود «' + cr.report.column + '» — ' + cr.report.hits + ' صف عليه ✔.';
+        html = condPreview(cr.rows, cr.flags, st.color);
+      } else {
+        var sm = XE.summary(rows, {});
+        $('ex-summary').hidden = false;
+        $('ex-summary').innerHTML = sm.lines.map(function (l) { return '<p>' + U.esc(l) + '</p>'; }).join('');
+        U.stats('ex-stats', [
+          { value: rows.length - 1, label: 'صف' },
+          { value: XT.maxWidth(rows), label: 'عمود' },
+          { value: sm.stats.filter(function (s) { return s.numeric > 0; }).length, label: 'عمود رقمي' }
+        ]);
+        $('ex-resSub').textContent = 'ملخص الملف — جاهز للنسخ.';
+        html = '';
+      }
+
+      $('ex-table').innerHTML = html;
+      st.aoa = aoa;
+      $('ex-results').hidden = false;
+    });
+
+    $('ex-dl').addEventListener('click', function () {
+      if (!st.aoa) return;
+      var wb = XT.wbFromSheets([{ name: 'النتيجة', rows: st.aoa }]);
+      U.download(MODES[st.mode].title + '.xlsx', new Uint8Array(XT.writeWorkbook(wb)),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+
+    $('ex-print').addEventListener('click', function () {
+      var rows = st.mode === 'cond' ? st.rows : st.aoa;
+      if (!rows) return;
+      var html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + U.esc(MODES[st.mode].title) +
+        '</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:"Segoe UI",Tahoma,sans-serif}' +
+        'table{width:100%;border-collapse:collapse;font-size:10pt}th,td{border:1px solid #b9c9c3;padding:3px 5px;text-align:right}' +
+        'th{background:#e7f4f0}tr.hit td{background:#fff3cd}</style></head><body><h1 style="font-size:14pt">' + U.esc(MODES[st.mode].title) + '</h1><table>';
+      rows.forEach(function (r, i) {
+        var cls = (st.mode === 'cond' && i > 0 && st.flags && st.flags[i - 1]) ? ' class="hit"' : '';
+        html += '<tr' + cls + '>' + r.map(function (c) { return (i === 0 ? '<th>' : '<td>') + U.esc(XT.toText(c)) + (i === 0 ? '</th>' : '</td>'); }).join('') + '</tr>';
+      });
+      html += '</table></body></html>';
+      var frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:0;height:0;border:0';
+      document.body.appendChild(frame);
+      var doc = frame.contentWindow.document;
+      doc.open(); doc.write(html); doc.close();
+      setTimeout(function () { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) {} }, 350);
+    });
+  }
+
+  function condPreview(rows, flags, color) {
+    var cls = color === 'bad' ? 'rowbad' : color === 'good' ? 'rowgood' : color === 'info' ? 'rowinfo' : 'rowwarn';
+    var html = '<div class="tblwrap"><table><tbody>';
+    rows.forEach(function (r, i) {
+      var c = i === 0 ? '' : (flags[i - 1] ? ' class="' + cls + '"' : '');
+      html += '<tr' + c + '>' + r.map(function (v) { return (i === 0 ? '<th>' : '<td>') + U.esc(XT.toText(v)) + (i === 0 ? '</th>' : '</td>'); }).join('') + '</tr>';
+    });
+    return html + '</tbody></table></div>';
+  }
+
+  window.XTUI_INIT4 = function () { init(); };
+  window.XTEX_MODE = applyMode;
 })();
