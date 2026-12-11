@@ -2972,8 +2972,29 @@
     body.forEach(function (r) {
       h += '<tr>' + r.map(function (c) { return '<td>' + esc(XT.toText(c)) + '</td>'; }).join('') + '</tr>';
     });
-    h += '</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>';
+    h += '</tbody></table></body></html>';
     return h;
+  }
+
+  function printDoc(html) {
+    var frame = document.getElementById('print-frame');
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.id = 'print-frame';
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:0;height:0;border:0';
+      document.body.appendChild(frame);
+    }
+    var doc = frame.contentWindow.document;
+    doc.open(); doc.write(html); doc.close();
+    setTimeout(function () {
+      try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+      catch (e) {
+        var w = window.open('', '_blank');
+        if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+        else U.showErr('pr-error2', 'المتصفح منع الطباعة — افتح الصفحة على الكمبيوتر أو اسمح بالنوافذ المنبثقة.');
+      }
+    }, 350);
   }
 
   function initPrint() {
@@ -3011,9 +3032,7 @@
         meta: p.name + ' — ' + p.sheets[idx].name + ' — ' + Math.max(0, rows.length - 1) + ' صف'
       });
       state.pr.html = html;
-      var win2 = window.open('', '_blank');
-      if (win2) { win2.document.open(); win2.document.write(html); win2.document.close(); }
-      else U.showErr('pr-error2', 'المتصفح منع النافذة الجديدة — اسمح بالنوافذ المنبثقة وجرب تاني.');
+      printDoc(html);
       $('pr-resSub').textContent = 'اتجهزت نسخة طباعة لشيت «' + p.sheets[idx].name + '» — ' + Math.max(0, rows.length - 1) + ' صف و' + XT.maxWidth(rows) + ' عمود.';
       $('pr-preview').innerHTML = U.previewTable(rows, 6, 8);
       $('pr-results').hidden = false;
