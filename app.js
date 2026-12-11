@@ -1578,6 +1578,173 @@
   root.XE = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — نصوص عربية: تنظيف، همزات وتاء مربوطة، ترميز مشوّه، فصل الأسماء، تشكيل. */
+(function (root) {
+  'use strict';
+
+  var XT = root.XT || (typeof require === 'function' ? require('./core-tools.js') : null);
+
+  var TASHKEEL = /[\u064B-\u0652\u0670\u0640]/g;      // تشكيل + تطويل
+  var INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
+  function text(v) { return XT.toText(v); }
+
+  function inScope(i, cols) { return !cols || !cols.length || cols.indexOf(i) >= 0; }
+
+  function mapCells(rows, cols, headerRow, fn) {
+    var start = headerRow === false ? 0 : 1;
+    var counts = { changed: 0, cells: 0 };
+    var out = rows.map(function (r, idx) {
+      return (r || []).map(function (v, i) {
+        if (idx < start || !inScope(i, cols)) return v;
+        if (typeof v !== 'string') return v;
+        counts.cells++;
+        var after = fn(v);
+        if (after !== v) counts.changed++;
+        return after;
+      });
+    });
+    return { rows: out, report: counts };
+  }
+
+  /* ---------- تنظيف النص ---------- */
+
+  function cleanText(rows, opts) {
+    opts = opts || {};
+    var doSpaces = opts.spaces !== false;
+    var doInvisible = opts.invisible !== false;
+    var doTatweel = opts.tatweel !== false;
+    var doDigits = opts.digits !== false;
+    var res = mapCells(rows, opts.cols, opts.headerRow, function (s) {
+      var t = s;
+      if (doInvisible) t = t.replace(INVISIBLE, '');
+      if (doTatweel) t = t.replace(/\u0640/g, '');
+      if (doSpaces) t = t.replace(/[\s\u00A0]+/g, ' ').trim();
+      if (doDigits) t = t.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+        .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+      return t;
+    });
+    return res;
+  }
+
+  /* ---------- همزات وتاء مربوطة ---------- */
+
+  function unifyLetters(rows, opts) {
+    opts = opts || {};
+    var res = mapCells(rows, opts.cols, opts.headerRow, function (s) {
+      var t = s;
+      if (opts.alef !== false) t = t.replace(/[\u0623\u0625\u0622]/g, '\u0627');
+      if (opts.ya) t = t.replace(/\u0649/g, '\u064A');
+      if (opts.ta) t = t.replace(/\u0629/g, '\u0647');
+      return t;
+    });
+    return res;
+  }
+
+  /* ---------- ترميز مشوّه ---------- */
+
+  function looksMojibake(s) {
+    if (!/[\u00C2-\u00F4\u00D8\u00D9\u00DA]/.test(s)) return false;
+    return /(\u00D8|\u00D9|\u00C3|\u00E2\u20AC)/.test(s);
+  }
+
+  var CP1252 = (function () {
+    var specials = {
+      0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87,
+      0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91,
+      0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98,
+      0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F
+    };
+    return specials;
+  })();
+
+  function toBytes(s) {
+    var bytes = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 256) { bytes[i] = c; continue; }
+      if (CP1252[c] !== undefined) { bytes[i] = CP1252[c]; continue; }
+      return null;
+    }
+    return bytes;
+  }
+
+  function fixMojibakeText(s) {
+    var bytes = toBytes(s);
+    if (!bytes) return s;
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) {
+      return s;
+    }
+  }
+
+  function fixMojibake(rows, opts) {
+    opts = opts || {};
+    var fixed = 0, candidates = 0;
+    var out = rows.map(function (r) {
+      return (r || []).map(function (v, i) {
+        if (!inScope(i, opts.cols)) return v;
+        if (typeof v !== 'string' || v === '') return v;
+        if (!looksMojibake(v)) return v;
+        candidates++;
+        var after = fixMojibakeText(v);
+        if (after !== v) { fixed++; return after; }
+        return v;
+      });
+    });
+    return { rows: out, report: { fixed: fixed, candidates: candidates } };
+  }
+
+  /* ---------- فصل الاسم ---------- */
+
+  function splitNames(rows, opts) {
+    opts = opts || {};
+    var col = opts.colIndex || 0;
+    var keep = opts.keepOriginal !== false;
+    var headerRow = opts.headerRow !== false;
+    var start = headerRow ? 1 : 0;
+    var width = XT.maxWidth(rows);
+    var out = rows.map(function (r, idx) {
+      var cells = (r || []).slice();
+      while (cells.length < width) cells.push(null);
+      if (headerRow && idx === 0) {
+        var h = cells.slice();
+        var base = XT.toText(h[col]).trim() || 'الاسم';
+        var names = [base + ' 1', base + ' 2', base + ' 3'];
+        return keep ? h.slice(0, col + 1).concat(names).concat(h.slice(col + 1))
+          : h.slice(0, col).concat(names).concat(h.slice(col + 1));
+      }
+      var parts = XT.toText(cells[col]).replace(/\s+/g, ' ').trim().split(' ').filter(function (p) { return p !== ''; });
+      var first = parts[0] || null;
+      var last = parts.length > 1 ? parts[parts.length - 1] : null;
+      var middle = parts.length > 2 ? parts.slice(1, -1).join(' ') : null;
+      var add = [first, middle, last];
+      return keep ? cells.slice(0, col + 1).concat(add).concat(cells.slice(col + 1))
+        : cells.slice(0, col).concat(add).concat(cells.slice(col + 1));
+    });
+    return { rows: out, report: { column: XT.toText((rows[0] || [])[col]).trim() || ('عمود ' + (col + 1)), rows: Math.max(0, rows.length - start) } };
+  }
+
+  /* ---------- إزالة التشكيل ---------- */
+
+  function removeTashkeel(rows, opts) {
+    opts = opts || {};
+    var withTatweel = !!opts.tatweel;
+    var res = mapCells(rows, opts.cols, opts.headerRow, function (s) {
+      return withTatweel ? s.replace(TASHKEEL, '') : s.replace(/[\u064B-\u0652\u0670]/g, '');
+    });
+    return res;
+  }
+
+  var api = {
+    cleanText: cleanText, unifyLetters: unifyLetters, fixMojibake: fixMojibake,
+    splitNames: splitNames, removeTashkeel: removeTashkeel,
+    looksMojibake: looksMojibake, fixMojibakeText: fixMojibakeText
+  };
+  root.XTX = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
 /* رسوم بيانية SVG بدون أي مكتبة خارجية — كلها نص جوه الصفحة. */
 (function (root) {
   'use strict';
@@ -1854,9 +2021,11 @@
 
   var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare', 'pivot', 'group', 'stats', 'chart',
     'splitcol', 'joincols', 'types', 'dates', 'mergesheets', 'extract', 'print', 'comparesheets',
-    'filter', 'lookup', 'freq', 'dash', 'cond', 'summary'];
+    'filter', 'lookup', 'freq', 'dash', 'cond', 'summary',
+    'textclean', 'hamza', 'mojibake', 'names', 'tashkeel'];
   var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns', mergesheets: 'sheets', extract: 'sheets',
-    filter: 'extra', lookup: 'extra', freq: 'extra', dash: 'extra', cond: 'extra', summary: 'extra' };
+    filter: 'extra', lookup: 'extra', freq: 'extra', dash: 'extra', cond: 'extra', summary: 'extra',
+    textclean: 'text', hamza: 'text', mojibake: 'text', names: 'text', tashkeel: 'text' };
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -1872,6 +2041,7 @@
     if (VIEW_MAP[h] && typeof window.XTR_MODE === 'function') window.XTR_MODE(h);
     if (VIEW_MAP[h] === 'sheets' && typeof window.XTSH_MODE === 'function') window.XTSH_MODE(h);
     if (VIEW_MAP[h] === 'extra' && typeof window.XTEX_MODE === 'function') window.XTEX_MODE(h);
+    if (VIEW_MAP[h] === 'text' && typeof window.XTTX_MODE === 'function') window.XTTX_MODE(h);
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
       var r = a.getAttribute('data-route');
       if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -2570,6 +2740,7 @@
     if (typeof window.XTUI_INIT2 === 'function') window.XTUI_INIT2();
     if (typeof window.XTUI_INIT3 === 'function') window.XTUI_INIT3();
     if (typeof window.XTUI_INIT4 === 'function') window.XTUI_INIT4();
+    if (typeof window.XTUI_INIT5 === 'function') window.XTUI_INIT5();
     route();
   });
 })();
@@ -3547,4 +3718,131 @@
 
   window.XTUI_INIT4 = function () { init(); };
   window.XTEX_MODE = applyMode;
+})();
+/* أدوات إكسل — واجهة النصوص العربية. */
+(function () {
+  'use strict';
+  var U = window.__UI, XT = window.XT, XTX = window.XTX;
+  var $ = U.$;
+
+  var MODES = {
+    textclean: { title: 'تنظيف النص العربي', sub: 'مسافات مخفية، حروف اتجاه، تطويل، وأرقام عربية — كلها تتظبط في خطوة.' },
+    hamza: { title: 'توحيد الهمزات والتاء المربوطة', sub: 'أ/إ/آ → ا، وى → ي، وة → ه لو حبيت — عشان الأسماء اللي مكتوبة بأشكال مختلفة تتقابل.' },
+    mojibake: { title: 'تصحيح الترميز المشوّه', sub: 'نص طالع رموز غريبة (Ø£ØÙ…Ø¯) بيرجع عربي سليم.' },
+    names: { title: 'فصل الاسم الأول والأخير', sub: 'عمود اسم كامل → أول ووسط وأخير.' },
+    tashkeel: { title: 'إزالة التشكيل', sub: 'شيل الفتحات والضمات والشدّات من النص.' }
+  };
+
+  var st = { parsed: null, mode: 'textclean', out: null };
+
+  function rowsOf() {
+    var s = st.parsed && st.parsed.sheets[+$('tx-sheet').value || 0];
+    return s ? s.rows : [];
+  }
+
+  function fillCols() {
+    var rows = rowsOf();
+    var header = rows[0] || [];
+    var width = XT.maxWidth(rows);
+    ['tx-col', 'tx-namecol'].forEach(function (id) {
+      var sel = $(id);
+      sel.innerHTML = '';
+      for (var i = 0; i < width; i++) {
+        var o = document.createElement('option');
+        o.value = i;
+        o.textContent = XT.toText(header[i]).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1));
+        sel.appendChild(o);
+      }
+    });
+  }
+
+  function applyMode(mode) {
+    st.mode = MODES[mode] ? mode : 'textclean';
+    $('tx-title').textContent = MODES[st.mode].title;
+    $('tx-sub').textContent = MODES[st.mode].sub;
+    $('tx-clean-opts').hidden = st.mode !== 'textclean';
+    $('tx-hamza-opts').hidden = st.mode !== 'hamza';
+    $('tx-moj-opts').hidden = st.mode !== 'mojibake';
+    $('tx-names-opts').hidden = st.mode !== 'names';
+    $('tx-tash-opts').hidden = st.mode !== 'tashkeel';
+    $('tx-scope-block').hidden = st.mode === 'names' || st.mode === 'mojibake';
+    $('tx-results').hidden = true;
+  }
+
+  function scopeCols() {
+    if ($('tx-scope').value === 'all') return null;
+    return [+$('tx-col').value || 0];
+  }
+
+  function init() {
+    U.bindDrop('tx-drop', 'tx-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('tx-error', 'مش قادرين نقرا الملف ده.'); return; }
+        st.parsed = ok[0];
+        U.showErr('tx-error', '');
+        $('tx-fname').textContent = ok[0].name;
+        $('tx-fmeta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('tx-drop').hidden = true;
+        $('tx-filebox').style.display = 'flex';
+        $('tx-sheet').innerHTML = ok[0].sheets.map(function (s, i) {
+          return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+        }).join('');
+        $('tx-options').hidden = false;
+        fillCols();
+        applyMode(st.mode);
+      });
+    });
+    $('tx-sheet').addEventListener('change', fillCols);
+    $('tx-scope').addEventListener('change', function () { $('tx-colField').hidden = $('tx-scope').value !== 'one'; });
+    $('tx-reset').addEventListener('click', function () {
+      st.parsed = null;
+      $('tx-drop').hidden = false; $('tx-filebox').style.display = 'none';
+      $('tx-options').hidden = true; $('tx-results').hidden = true;
+    });
+
+    $('tx-run').addEventListener('click', function () {
+      var rows = rowsOf();
+      if (!rows.length) return;
+      var res, note = '';
+      if (st.mode === 'textclean') {
+        res = XTX.cleanText(rows, {
+          cols: scopeCols(), spaces: $('tx-spaces').checked, invisible: $('tx-invisible').checked,
+          tatweel: $('tx-tatweel').checked, digits: $('tx-digits').checked
+        });
+        U.stats('tx-stats', [{ value: res.report.changed, label: 'خلية اتظبطت', good: true }, { value: res.report.cells, label: 'خلية اتفحصت' }]);
+        note = 'اتظبط ' + res.report.changed + ' خلية.';
+      } else if (st.mode === 'hamza') {
+        res = XTX.unifyLetters(rows, { cols: scopeCols(), alef: $('tx-alef').checked, ya: $('tx-ya').checked, ta: $('tx-ta').checked });
+        U.stats('tx-stats', [{ value: res.report.changed, label: 'خلية اتغيّرت', good: true }, { value: res.report.cells, label: 'خلية اتفحصت' }]);
+        note = 'اتوحّد ' + res.report.changed + ' خلية.';
+      } else if (st.mode === 'mojibake') {
+        res = XTX.fixMojibake(rows, {});
+        U.stats('tx-stats', [{ value: res.report.fixed, label: 'خلية اتصححت', good: true }, { value: res.report.candidates, label: 'خلية كانت مشوّهة' }]);
+        note = res.report.fixed ? 'اتصلح ' + res.report.fixed + ' خلية.' : 'مفيش نص مشوّه في الملف.';
+      } else if (st.mode === 'names') {
+        res = XTX.splitNames(rows, { colIndex: +$('tx-namecol').value || 0, keepOriginal: $('tx-keepname').checked });
+        U.stats('tx-stats', [{ value: 3, label: 'أعمدة جديدة', good: true }, { value: res.report.rows, label: 'صف' }]);
+        note = 'اتقسم «' + res.report.column + '» لأول ووسط وأخير.';
+      } else {
+        res = XTX.removeTashkeel(rows, { cols: scopeCols(), tatweel: $('tx-withTatweel').checked });
+        U.stats('tx-stats', [{ value: res.report.changed, label: 'خلية اتشال منها التشكيل', good: true }]);
+        note = 'اتشال التشكيل من ' + res.report.changed + ' خلية.';
+      }
+      st.out = res.rows;
+      $('tx-resSub').textContent = note;
+      $('tx-preview').innerHTML = U.previewTable(res.rows, 10, 8);
+      $('tx-results').hidden = false;
+    });
+
+    $('tx-dl').addEventListener('click', function () {
+      if (!st.out) return;
+      var name = st.parsed.sheets[+$('tx-sheet').value || 0].name;
+      var wb = XT.wbFromSheets([{ name: name, rows: st.out }]);
+      U.download('ناتج - ' + MODES[st.mode].title + '.xlsx', new Uint8Array(XT.writeWorkbook(wb)),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+  }
+
+  window.XTUI_INIT5 = function () { init(); };
+  window.XTTX_MODE = applyMode;
 })();

@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <div class="wrap">
@@ -123,18 +123,18 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">6. نصوص عربية <span class="gcount">لسه — قريب</span></h2>
+      <h2 class="gh">6. نصوص عربية <span class="gcount">5 شغالة من 5</span></h2>
       <div class="tools">
-        <div class="tool-card soon"><div class="t">تنظيف النص العربي <span class="pill">قريب</span></div>
-          <div class="d">مسافات مخفية، حروف متشابهة، ورموز غريبة في النص العربي.</div></div>
-        <div class="tool-card soon"><div class="t">توحيد الهمزات والتاء المربوطة <span class="pill">قريب</span></div>
-          <div class="d">أ/إ/آ → ا، وى/ي، وتاء مربوطة في آخر الكلمة.</div></div>
-        <div class="tool-card soon"><div class="t">تصحيح الترميز المشوّه <span class="pill">قريب</span></div>
-          <div class="d">نص طالع رموز غريبة (Ø£ØÙ…) يترجع عربي سليم.</div></div>
-        <div class="tool-card soon"><div class="t">فصل الاسم الأول والأخير <span class="pill">قريب</span></div>
-          <div class="d">عمود اسم كامل → أول ووسط وأخير.</div></div>
-        <div class="tool-card soon"><div class="t">إزالة التشكيل <span class="pill">قريب</span></div>
-          <div class="d">شيل الفتحات والضمات والشدّات من النص.</div></div>
+        <a class="tool-card" href="#/textclean"><div class="t">تنظيف النص العربي <span class="pill live">شغالة</span></div>
+          <div class="d">مسافات مخفية، حروف اتجاه، تطويل، وأرقام عربية — كلها تتظبط.</div></a>
+        <a class="tool-card" href="#/hamza"><div class="t">توحيد الهمزات والتاء المربوطة <span class="pill live">شغالة</span></div>
+          <div class="d">أ/إ/آ → ا، وى → ي، وة → ه لو حبيت.</div></a>
+        <a class="tool-card" href="#/mojibake"><div class="t">تصحيح الترميز المشوّه <span class="pill live">شغالة</span></div>
+          <div class="d">نص طالع رموز غريبة (Ø£ØÙ…Ø¯) يترجع عربي سليم.</div></a>
+        <a class="tool-card" href="#/names"><div class="t">فصل الاسم الأول والأخير <span class="pill live">شغالة</span></div>
+          <div class="d">عمود اسم كامل → أول ووسط وأخير.</div></a>
+        <a class="tool-card" href="#/tashkeel"><div class="t">إزالة التشكيل <span class="pill live">شغالة</span></div>
+          <div class="d">شيل الفتحات والضمات والشدّات من النص.</div></a>
       </div>
     </div>
 
@@ -950,6 +950,76 @@
       </div>
     </section>
   </section>
+  <!-- ================= نصوص عربية (5 أوضاع) ================= -->
+  <section class="view" id="view-text" hidden>
+    <div class="tool-head"><h1 id="tx-title">تنظيف النص العربي</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title" id="tx-sub"></p>
+
+    <section class="card">
+      <div id="tx-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div><div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="tx-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="tx-filebox" class="filebox">
+        <div><div class="name" id="tx-fname"></div><div class="meta" id="tx-fmeta"></div></div>
+        <button class="btn ghost" id="tx-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="tx-error"></div>
+    </section>
+
+    <section class="card" id="tx-options" hidden>
+      <h2>الإعدادات</h2>
+      <div class="field"><label for="tx-sheet">الشيت</label><select id="tx-sheet"></select></div>
+
+      <div id="tx-scope-block">
+        <div class="field"><label for="tx-scope">النطاق</label><select id="tx-scope">
+          <option value="all">كل الأعمدة</option><option value="one">عمود واحد</option></select></div>
+        <div class="field" id="tx-colField" hidden><label for="tx-col">العمود</label><select id="tx-col"></select></div>
+      </div>
+
+      <div id="tx-clean-opts">
+        <div class="opt"><input type="checkbox" id="tx-spaces" checked><div><label for="tx-spaces">توحيد المسافات</label>
+          <span class="why">مسافة واحدة بين الكلمات، ومن غير فراغات في الأول والآخر</span></div></div>
+        <div class="opt"><input type="checkbox" id="tx-invisible" checked><div><label for="tx-invisible">حذف الحروف المخفية</label>
+          <span class="why">علامات الاتجاه والمسافات الصفرية اللي بتلخبط البحث</span></div></div>
+        <div class="opt"><input type="checkbox" id="tx-tatweel" checked><div><label for="tx-tatweel">حذف التطويل (ـ)</label></div></div>
+        <div class="opt"><input type="checkbox" id="tx-digits" checked><div><label for="tx-digits">أرقام عربية (٠١٢) → إنجليزية (012)</label></div></div>
+      </div>
+
+      <div id="tx-hamza-opts" hidden>
+        <div class="opt"><input type="checkbox" id="tx-alef" checked><div><label for="tx-alef">أ / إ / آ → ا</label>
+          <span class="why">ده بيوحّد الأسماء اللي مكتوبة بأشكال مختلفة</span></div></div>
+        <div class="opt"><input type="checkbox" id="tx-ya"><div><label for="tx-ya">ى → ي</label></div></div>
+        <div class="opt"><input type="checkbox" id="tx-ta"><div><label for="tx-ta">ة → ه</label>
+          <span class="why">مش دايماً صح — بيغيّر شكل الكلمة، اختاره لو عايز توحيد على الطريقة المصرية</span></div></div>
+      </div>
+
+      <div id="tx-moj-opts" hidden>
+        <p class="sub" style="margin:0">بيدوّر على النص اللي اتقرا بترميز غلط (زي «Ø£ØÙ…Ø¯») ويرجّعه عربي سليم في كل الأعمدة.</p>
+      </div>
+
+      <div id="tx-names-opts" hidden>
+        <div class="field"><label for="tx-namecol">عمود الاسم الكامل</label><select id="tx-namecol"></select></div>
+        <div class="opt"><input type="checkbox" id="tx-keepname" checked><div><label for="tx-keepname">سيب عمود الاسم الأصلي</label></div></div>
+      </div>
+
+      <div id="tx-tash-opts" hidden>
+        <div class="opt"><input type="checkbox" id="tx-withTatweel"><div><label for="tx-withTatweel">شيل التطويل (ـ) كمان</label></div></div>
+      </div>
+
+      <div class="row" style="margin-top:14px"><button class="btn" id="tx-run" type="button">نفّذ ونزّل</button></div>
+      <div class="err" id="tx-error2"></div>
+    </section>
+
+    <section class="card" id="tx-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="tx-resSub"></p>
+      <div class="stats" id="tx-stats"></div>
+      <div class="preview" id="tx-preview"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="tx-dl" type="button">تنزيل Excel (.xlsx)</button></div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -959,6 +1029,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
