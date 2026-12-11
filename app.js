@@ -1745,6 +1745,184 @@
   root.XTX = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
+/* أدوات إكسل — صفوف وأعمدة: قلب الجدول، فك الأعمدة المتداخلة، تعبئة/دمج الخلايا، تقسيم خلية لصفوف. */
+(function (root) {
+  'use strict';
+
+  var XT = root.XT || (typeof require === 'function' ? require('./core-tools.js') : null);
+
+  function text(v) { return XT.toText(v); }
+  function isBlank(v) { return v === null || v === undefined || text(v).trim() === ''; }
+
+  function colNames(rows, width) {
+    var header = rows[0] || [];
+    var names = [];
+    for (var i = 0; i < width; i++) {
+      names.push(text(header[i]).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1)));
+    }
+    return names;
+  }
+
+  /* ---------- 1) قلب الجدول: صفوف ↔ أعمدة ---------- */
+
+  function transpose(rows, opts) {
+    opts = opts || {};
+    var width = XT.maxWidth(rows);
+    var height = rows.length;
+    var out = [];
+    for (var c = 0; c < width; c++) {
+      var line = [];
+      for (var r = 0; r < height; r++) {
+        var row = rows[r] || [];
+        line.push(row[c] === undefined ? null : row[c]);
+      }
+      out.push(line);
+    }
+    return { rows: out, report: { fromRows: height, fromCols: width, toRows: width, toCols: height } };
+  }
+
+  /* ---------- 2) فك الجدول المتداخل: أعمدة → عمودين ---------- */
+
+  function unpivot(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var width = XT.maxWidth(rows);
+    var names = colNames(rows, width);
+    var ids = (opts.idCols || []).filter(function (i) { return i >= 0 && i < width; });
+    if (!ids.length) ids = [0];
+    var valueCols = [];
+    for (var i = 0; i < width; i++) if (ids.indexOf(i) < 0) valueCols.push(i);
+
+    var dimName = opts.dimName || 'البُعد';
+    var valName = opts.valName || 'القيمة';
+    var dropBlanks = opts.dropBlanks !== false;
+    var start = headerRow ? 1 : 0;
+
+    var head = ids.map(function (i) { return names[i]; }).concat([dimName, valName]);
+    var out = [head];
+    var emitted = 0, skipped = 0;
+
+    for (var r = start; r < rows.length; r++) {
+      var row = rows[r] || [];
+      for (var k = 0; k < valueCols.length; k++) {
+        var ci = valueCols[k];
+        var v = row[ci];
+        if (dropBlanks && isBlank(v)) { skipped++; continue; }
+        var line = ids.map(function (i) { return row[i] === undefined ? null : row[i]; });
+        line.push(names[ci]);
+        line.push(v === undefined ? null : v);
+        out.push(line);
+        emitted++;
+      }
+    }
+    return {
+      rows: out,
+      report: { idCols: ids.length, valueCols: valueCols.length, inputRows: Math.max(0, rows.length - start), outputRows: emitted, skipped: skipped }
+    };
+  }
+
+  /* ---------- 3) تعبئة/دمج الخلايا ---------- */
+
+  function fillDown(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var width = XT.maxWidth(rows);
+    var cols = (opts.cols || []).filter(function (i) { return i >= 0 && i < width; });
+    if (!cols.length) cols = [0];
+    var start = headerRow ? 1 : 0;
+    var out = rows.map(function (r) { return (r || []).slice(); });
+    var filled = 0, groups = 0;
+
+    cols.forEach(function (ci) {
+      var last = null;
+      var started = false;
+      for (var r = start; r < out.length; r++) {
+        var row = out[r];
+        while (row.length <= ci) row.push(null);
+        if (isBlank(row[ci])) {
+          if (started && last !== null) { row[ci] = last; filled++; }
+        } else {
+          if (!started) groups++;
+          started = true;
+          last = row[ci];
+        }
+      }
+    });
+    return { rows: out, report: { filled: filled, groups: groups, cols: cols.length } };
+  }
+
+  function joinCells(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var width = XT.maxWidth(rows);
+    var cols = (opts.cols || []).filter(function (i) { return i >= 0 && i < width; });
+    if (!cols.length) cols = [0];
+    var sep = opts.sep === undefined ? ' ' : opts.sep;
+    var skipBlanks = opts.skipBlanks !== false;
+    var name = opts.newName || 'مدمج';
+    var start = headerRow ? 1 : 0;
+    var joined = 0;
+
+    var out = rows.map(function (r, idx) {
+      var row = (r || []).slice();
+      if (idx < start) { row.push(name); return row; }
+      var parts = [];
+      cols.forEach(function (ci) {
+        var v = text(row[ci]);
+        if (skipBlanks && !v.trim()) return;
+        parts.push(v);
+      });
+      if (parts.length) joined++;
+      row.push(parts.join(sep));
+      return row;
+    });
+    return { rows: out, report: { joined: joined, cols: cols.length, newName: name } };
+  }
+
+  /* ---------- 4) تقسيم خلية لأكتر من صف ---------- */
+
+  function splitCellToRows(rows, opts) {
+    opts = opts || {};
+    var headerRow = opts.headerRow !== false;
+    var width = XT.maxWidth(rows);
+    var ci = +opts.col || 0;
+    if (ci < 0 || ci >= width) ci = 0;
+    var seps = opts.seps || ',،;؛/|';
+    var trim = opts.trim !== false;
+    var keepEmpty = !!opts.keepEmpty;
+    var start = headerRow ? 1 : 0;
+    var out = [];
+    if (headerRow && rows.length) out.push((rows[0] || []).slice());
+    var inRows = 0, outRows = 0, splits = 0;
+
+    for (var r = start; r < rows.length; r++) {
+      var row = (rows[r] || []).slice();
+      while (row.length < width) row.push(null);
+      var raw = text(row[ci]);
+      var re = new RegExp('[' + seps.replace(/[\\\]\[\^-]/g, '\\$&') + ']');
+      var parts = raw.split(re);
+      if (trim) parts = parts.map(function (p) { return p.trim(); });
+      if (!keepEmpty) parts = parts.filter(function (p) { return p !== ''; });
+      if (!parts.length) parts = [''];
+      inRows++;
+      if (parts.length > 1) splits++;
+      for (var k = 0; k < parts.length; k++) {
+        var copy = row.slice();
+        copy[ci] = parts[k];
+        out.push(copy);
+        outRows++;
+      }
+    }
+    return { rows: out, report: { column: colNames(rows, width)[ci], inputRows: inRows, outputRows: outRows, splitRows: splits } };
+  }
+
+  var api = {
+    transpose: transpose, unpivot: unpivot, fillDown: fillDown,
+    joinCells: joinCells, splitCellToRows: splitCellToRows
+  };
+  root.XTRW = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
 /* رسوم بيانية SVG بدون أي مكتبة خارجية — كلها نص جوه الصفحة. */
 (function (root) {
   'use strict';
@@ -2022,10 +2200,12 @@
   var ROUTES = ['clean', 'merge', 'split', 'convert', 'compare', 'pivot', 'group', 'stats', 'chart',
     'splitcol', 'joincols', 'types', 'dates', 'mergesheets', 'extract', 'print', 'comparesheets',
     'filter', 'lookup', 'freq', 'dash', 'cond', 'summary',
-    'textclean', 'hamza', 'mojibake', 'names', 'tashkeel'];
+    'textclean', 'hamza', 'mojibake', 'names', 'tashkeel',
+    'transpose', 'unpivot', 'fillcells', 'splitrows'];
   var VIEW_MAP = { splitcol: 'columns', joincols: 'columns', types: 'columns', dates: 'columns', mergesheets: 'sheets', extract: 'sheets',
     filter: 'extra', lookup: 'extra', freq: 'extra', dash: 'extra', cond: 'extra', summary: 'extra',
-    textclean: 'text', hamza: 'text', mojibake: 'text', names: 'text', tashkeel: 'text' };
+    textclean: 'text', hamza: 'text', mojibake: 'text', names: 'text', tashkeel: 'text',
+    transpose: 'rows', unpivot: 'rows', fillcells: 'rows', splitrows: 'rows' };
 
   function route() {
     var raw = (location.hash || '').replace(/^#\/?/, '');
@@ -2042,6 +2222,7 @@
     if (VIEW_MAP[h] === 'sheets' && typeof window.XTSH_MODE === 'function') window.XTSH_MODE(h);
     if (VIEW_MAP[h] === 'extra' && typeof window.XTEX_MODE === 'function') window.XTEX_MODE(h);
     if (VIEW_MAP[h] === 'text' && typeof window.XTTX_MODE === 'function') window.XTTX_MODE(h);
+    if (VIEW_MAP[h] === 'rows' && typeof window.XTRW_MODE === 'function') window.XTRW_MODE(h);
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) {
       var r = a.getAttribute('data-route');
       if (r === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -2741,6 +2922,7 @@
     if (typeof window.XTUI_INIT3 === 'function') window.XTUI_INIT3();
     if (typeof window.XTUI_INIT4 === 'function') window.XTUI_INIT4();
     if (typeof window.XTUI_INIT5 === 'function') window.XTUI_INIT5();
+    if (typeof window.XTUI_INIT6 === 'function') window.XTUI_INIT6();
     route();
   });
 })();
@@ -3845,4 +4027,184 @@
 
   window.XTUI_INIT5 = function () { init(); };
   window.XTTX_MODE = applyMode;
+})();
+/* أدوات إكسل — واجهة صفوف وأعمدة: قلب الجدول، فك الأعمدة، تعبئة/دمج الخلايا، تقسيم خلية لصفوف. */
+(function () {
+  'use strict';
+  var U = window.__UI, XT = window.XT, XTRW = window.XTRW;
+  var $ = U.$;
+
+  var MODES = {
+    transpose: { title: 'تحويل الصفوف لأعمدة', sub: 'جدول مقلوب: كل صف يبقى عمود، وكل عمود يبقى صف — بنفس البيانات.' },
+    unpivot: { title: 'فك الجداول المتداخلة', sub: 'جدول فيه عمود لكل شهر أو فرع → عمودين: البُعد والقيمة، جاهز للجداول المحورية.' },
+    fillcells: { title: 'دمج خلايا', sub: 'خلايا فاضية تحت بعض تتعبّى بالقيمة اللي فوقها، أو نصوص أكتر من عمود تتدمج في عمود واحد.' },
+    splitrows: { title: 'تقسيم خلية لأكتر من صف', sub: 'خلية فيها أكتر من قيمة مفصولة بفاصلة → صف لكل قيمة، وباقي الأعمدة تتكرر.' }
+  };
+
+  var st = { parsed: null, mode: 'transpose', out: null };
+
+  function rowsOf() {
+    var s = st.parsed && st.parsed.sheets[+$('rw-sheet').value || 0];
+    return s ? s.rows : [];
+  }
+
+  function nameOf(i) {
+    var header = rowsOf()[0] || [];
+    return XT.toText(header[i]).replace(/\s+/g, ' ').trim() || ('عمود ' + (i + 1));
+  }
+
+  function fillCols() {
+    var rows = rowsOf();
+    var width = XT.maxWidth(rows);
+
+    var sel = $('rw-col');
+    sel.innerHTML = '';
+    var list = $('rw-cols');
+    var idList = $('rw-idcols');
+    list.innerHTML = '';
+    idList.innerHTML = '';
+
+    for (var i = 0; i < width; i++) {
+      var o = document.createElement('option');
+      o.value = i;
+      o.textContent = nameOf(i);
+      sel.appendChild(o);
+
+      var lab = document.createElement('label');
+      lab.className = 'chk';
+      lab.innerHTML = '<input type="checkbox" value="' + i + '"' + (i === 0 ? ' checked' : '') + '><span>' + U.esc(nameOf(i)) + '</span>';
+      list.appendChild(lab);
+
+      var lab2 = document.createElement('label');
+      lab2.className = 'chk';
+      lab2.innerHTML = '<input type="checkbox" value="' + i + '"' + (i === 0 ? ' checked' : '') + '><span>' + U.esc(nameOf(i)) + '</span>';
+      idList.appendChild(lab2);
+    }
+  }
+
+  function checked(boxId) {
+    return Array.prototype.slice.call($(boxId).querySelectorAll('input[type=checkbox]'))
+      .filter(function (c) { return c.checked; })
+      .map(function (c) { return +c.value; });
+  }
+
+  function applyMode(mode) {
+    st.mode = MODES[mode] ? mode : 'transpose';
+    $('rw-title').textContent = MODES[st.mode].title;
+    $('rw-sub').textContent = MODES[st.mode].sub;
+    $('rw-transpose-opts').hidden = st.mode !== 'transpose';
+    $('rw-unpivot-opts').hidden = st.mode !== 'unpivot';
+    $('rw-fill-opts').hidden = st.mode !== 'fillcells';
+    $('rw-split-opts').hidden = st.mode !== 'splitrows';
+    $('rw-results').hidden = true;
+  }
+
+  function init() {
+    U.bindDrop('rw-drop', 'rw-file', function (files) {
+      U.readFiles(files.slice(0, 1), null, function (ok) {
+        if (!ok.length) { U.showErr('rw-error', 'مش قادرين نقرا الملف ده.'); return; }
+        st.parsed = ok[0];
+        U.showErr('rw-error', '');
+        $('rw-fname').textContent = ok[0].name;
+        $('rw-fmeta').textContent = U.humanSize(ok[0].size) + ' · ' + ok[0].sheets.length + ' شيت';
+        $('rw-drop').hidden = true;
+        $('rw-filebox').style.display = 'flex';
+        $('rw-sheet').innerHTML = ok[0].sheets.map(function (s, i) {
+          return '<option value="' + i + '">' + U.esc(s.name) + ' (' + Math.max(0, s.rows.length - 1) + ' صف)</option>';
+        }).join('');
+        $('rw-options').hidden = false;
+        fillCols();
+        applyMode(st.mode);
+      });
+    });
+    $('rw-sheet').addEventListener('change', fillCols);
+    $('rw-reset').addEventListener('click', function () {
+      st.parsed = null;
+      $('rw-drop').hidden = false; $('rw-filebox').style.display = 'none';
+      $('rw-options').hidden = true; $('rw-results').hidden = true;
+    });
+
+    $('rw-run').addEventListener('click', function () {
+      var rows = rowsOf();
+      if (!rows.length) return;
+      var res, note = '';
+      U.showErr('rw-error2', '');
+
+      if (st.mode === 'transpose') {
+        res = XTRW.transpose(rows, {});
+        U.stats('rw-stats', [
+          { value: res.report.toRows, label: 'صف في الناتج', good: true },
+          { value: res.report.toCols, label: 'عمود في الناتج' },
+          { value: res.report.fromRows, label: 'صف الأصلي' }
+        ]);
+        note = 'الجدول اتقلب: ' + res.report.fromRows + ' صف × ' + res.report.fromCols + ' عمود بقى ' + res.report.toRows + ' × ' + res.report.toCols + '.';
+      } else if (st.mode === 'unpivot') {
+        var ids = checked('rw-idcols');
+        if (!ids.length) { U.showErr('rw-error2', 'اختار عمود واحد على الأقل يفضل زي ما هو.'); return; }
+        res = XTRW.unpivot(rows, {
+          idCols: ids,
+          dimName: $('rw-dimname').value.trim() || 'البُعد',
+          valName: $('rw-valname').value.trim() || 'القيمة',
+          dropBlanks: $('rw-dropblank').checked
+        });
+        if (!res.report.valueCols) { U.showErr('rw-error2', 'لازم يكون فيه عمود قيمة واحد على الأقل غير أعمدة المفتاح.'); return; }
+        U.stats('rw-stats', [
+          { value: res.report.outputRows, label: 'صف في الناتج', good: true },
+          { value: res.report.valueCols, label: 'عمود اتفك' },
+          { value: res.report.skipped, label: 'خلية فاضية اتخطّت' }
+        ]);
+        note = 'اتفك ' + res.report.valueCols + ' عمود في ' + res.report.outputRows + ' صف.';
+      } else if (st.mode === 'fillcells') {
+        var cols = checked('rw-cols');
+        if (!cols.length) { U.showErr('rw-error2', 'اختار عمود واحد على الأقل.'); return; }
+        if ($('rw-mode-concat').checked) {
+          res = XTRW.joinCells(rows, {
+            cols: cols, sep: $('rw-sep').value, skipBlanks: $('rw-skipblank').checked,
+            newName: $('rw-newname').value.trim() || 'مدمج'
+          });
+          U.stats('rw-stats', [
+            { value: res.report.joined, label: 'صف اتعمل له دمج', good: true },
+            { value: res.report.cols, label: 'عمود اتدمج' }
+          ]);
+          note = 'اتدمجت ' + res.report.cols + ' أعمدة في عمود «' + res.report.newName + '».';
+        } else {
+          res = XTRW.fillDown(rows, { cols: cols });
+          U.stats('rw-stats', [
+            { value: res.report.filled, label: 'خلية اتعبّت', good: true },
+            { value: res.report.groups, label: 'مجموعة' }
+          ]);
+          note = res.report.filled ? 'اتعبّت ' + res.report.filled + ' خلية فاضية من القيمة اللي فوقها.' : 'مفيش خلايا فاضية تحت قيم — مفيش حاجة تتعبّى.';
+        }
+      } else {
+        res = XTRW.splitCellToRows(rows, {
+          col: +$('rw-col').value || 0,
+          seps: $('rw-seps').value || ',،;؛/|',
+          trim: $('rw-trim').checked,
+          keepEmpty: $('rw-keepempty').checked
+        });
+        U.stats('rw-stats', [
+          { value: res.report.outputRows, label: 'صف في الناتج', good: true },
+          { value: res.report.splitRows, label: 'صف اتقسم' },
+          { value: res.report.inputRows, label: 'صف الأصلي' }
+        ]);
+        note = '«' + res.report.column + '» اتقسم: ' + res.report.inputRows + ' صف بقوا ' + res.report.outputRows + ' صف.';
+      }
+
+      st.out = res.rows;
+      $('rw-resSub').textContent = note;
+      $('rw-preview').innerHTML = U.previewTable(res.rows, 10, 8);
+      $('rw-results').hidden = false;
+    });
+
+    $('rw-dl').addEventListener('click', function () {
+      if (!st.out) return;
+      var name = st.parsed.sheets[+$('rw-sheet').value || 0].name;
+      var wb = XT.wbFromSheets([{ name: XT.safeSheetName(name), rows: st.out }]);
+      U.download('ناتج - ' + MODES[st.mode].title + '.xlsx', new Uint8Array(XT.writeWorkbook(wb)),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+  }
+
+  window.XTUI_INIT6 = function () { init(); };
+  window.XTRW_MODE = applyMode;
 })();

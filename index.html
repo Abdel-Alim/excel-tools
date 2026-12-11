@@ -7,7 +7,7 @@
 <meta name="description" content="أدوات إكسل عربية مجانية تشتغل جوه المتصفح: تنضيف ملفات، دمج شيتات، تقسيم حسب عمود، تحويل Excel و CSV و JSON، ومقارنة نسختين. الملفات ما بتترفعش على أي سيرفر.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c66'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 11h14M9 16h14M9 21h9'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div class="wrap">
@@ -139,16 +139,16 @@
     </div>
 
     <div class="group">
-      <h2 class="gh">7. صفوف وأعمدة <span class="gcount">لسه — قريب</span></h2>
+      <h2 class="gh">7. صفوف وأعمدة <span class="gcount">4 شغالة من 4</span></h2>
       <div class="tools">
-        <div class="tool-card soon"><div class="t">تحويل الصفوف لأعمدة <span class="pill">قريب</span></div>
-          <div class="d">جدول مقلوب: الصفوف تبقى أعمدة والعكس.</div></div>
-        <div class="tool-card soon"><div class="t">فك الجداول المتداخلة <span class="pill">قريب</span></div>
-          <div class="d">أعمدة شهور أو فروع → عمودين: البُعد والقيمة.</div></div>
-        <div class="tool-card soon"><div class="t">دمج خلايا <span class="pill">قريب</span></div>
-          <div class="d">دمج خلايا فاضية تحت بعض في قيمة واحدة، أو دمج نصوص.</div></div>
-        <div class="tool-card soon"><div class="t">تقسيم خلية لأكتر من صف <span class="pill">قريب</span></div>
-          <div class="d">خلية فيها أكتر من قيمة → صف لكل قيمة.</div></div>
+        <a class="tool-card" href="#/transpose"><div class="t">تحويل الصفوف لأعمدة <span class="pill live">شغالة</span></div>
+          <div class="d">جدول مقلوب: الصفوف تبقى أعمدة والعكس.</div></a>
+        <a class="tool-card" href="#/unpivot"><div class="t">فك الجداول المتداخلة <span class="pill live">شغالة</span></div>
+          <div class="d">أعمدة شهور أو فروع → عمودين: البُعد والقيمة.</div></a>
+        <a class="tool-card" href="#/fillcells"><div class="t">دمج خلايا <span class="pill live">شغالة</span></div>
+          <div class="d">دمج خلايا فاضية تحت بعض في قيمة واحدة، أو دمج نصوص.</div></a>
+        <a class="tool-card" href="#/splitrows"><div class="t">تقسيم خلية لأكتر من صف <span class="pill live">شغالة</span></div>
+          <div class="d">خلية فيها أكتر من قيمة → صف لكل قيمة.</div></a>
       </div>
     </div>
 
@@ -1020,6 +1020,71 @@
       <div class="row" style="margin-top:16px"><button class="btn" id="tx-dl" type="button">تنزيل Excel (.xlsx)</button></div>
     </section>
   </section>
+
+  <!-- ================= صفوف وأعمدة (4 أوضاع) ================= -->
+  <section class="view" id="view-rows" hidden>
+    <div class="tool-head"><h1 id="rw-title">تحويل الصفوف لأعمدة</h1><a class="back" href="#/">كل الأدوات</a></div>
+    <p class="sub-title" id="rw-sub"></p>
+
+    <section class="card">
+      <div id="rw-drop" class="drop" tabindex="0" role="button" aria-label="اختار ملف Excel">
+        <div class="big">اسحب الملف هنا</div><div class="small">xlsx، xls، csv</div>
+        <div><span class="btn">اختار ملف</span></div>
+      </div>
+      <input type="file" id="rw-file" accept=".xlsx,.xlsm,.xls,.csv,.txt">
+      <div id="rw-filebox" class="filebox">
+        <div><div class="name" id="rw-fname"></div><div class="meta" id="rw-fmeta"></div></div>
+        <button class="btn ghost" id="rw-reset" type="button">ملف تاني</button>
+      </div>
+      <div class="err" id="rw-error"></div>
+    </section>
+
+    <section class="card" id="rw-options" hidden>
+      <h2>الإعدادات</h2>
+      <div class="field"><label for="rw-sheet">الشيت</label><select id="rw-sheet"></select></div>
+
+      <div id="rw-transpose-opts">
+        <p class="sub" style="margin:0">الصف الأول (العناوين) هيبقى العمود الأول في الناتج. مفيش إعدادات تانية.</p>
+      </div>
+
+      <div id="rw-unpivot-opts" hidden>
+        <p class="sub" style="margin:0 0 8px">علّم الأعمدة اللي هتفضل ثابتة (زي الاسم أو الكود). الباقي هيتفك لعمودين.</p>
+        <div class="field"><label>أعمدة ثابتة</label><div class="collist" id="rw-idcols"></div></div>
+        <div class="field"><label for="rw-dimname">اسم عمود البُعد</label><input type="text" id="rw-dimname" value="البُعد"></div>
+        <div class="field"><label for="rw-valname">اسم عمود القيمة</label><input type="text" id="rw-valname" value="القيمة"></div>
+        <div class="opt"><input type="checkbox" id="rw-dropblank" checked><div><label for="rw-dropblank">متطلعش صفوف بقيمة فاضية</label></div></div>
+      </div>
+
+      <div id="rw-fill-opts" hidden>
+        <div class="field"><label>الوضع</label>
+          <div><label class="chk"><input type="radio" name="rw-fillmode" id="rw-mode-fill" checked><span>تعبئة الفاضي من اللي فوقه</span></label>
+          <label class="chk"><input type="radio" name="rw-fillmode" id="rw-mode-concat"><span>دمج نصوص الأعمدة في عمود واحد</span></label></div>
+        </div>
+        <div class="field"><label>الأعمدة</label><div class="collist" id="rw-cols"></div></div>
+        <div class="field"><label for="rw-newname">اسم العمود الجديد</label><input type="text" id="rw-newname" value="مدمج"></div>
+        <div class="field"><label for="rw-sep">الفاصل بين النصوص</label><input type="text" id="rw-sep" value=" "></div>
+        <div class="opt"><input type="checkbox" id="rw-skipblank" checked><div><label for="rw-skipblank">متضفش الفاضي في الدمج</label></div></div>
+      </div>
+
+      <div id="rw-split-opts" hidden>
+        <div class="field"><label for="rw-col">العمود اللي فيه القيم</label><select id="rw-col"></select></div>
+        <div class="field"><label for="rw-seps">الفاصلات</label><input type="text" id="rw-seps" value=",،;؛/|"></div>
+        <div class="opt"><input type="checkbox" id="rw-trim" checked><div><label for="rw-trim">اشيل الفراغات الزايدة من كل قيمة</label></div></div>
+        <div class="opt"><input type="checkbox" id="rw-keepempty"><div><label for="rw-keepempty">سيب القيم الفاضية كصفوف</label></div></div>
+      </div>
+
+      <div class="row" style="margin-top:14px"><button class="btn" id="rw-run" type="button">نفّذ ونزّل</button></div>
+      <div class="err" id="rw-error2"></div>
+    </section>
+
+    <section class="card" id="rw-results" hidden>
+      <h2>النتيجة</h2>
+      <p class="sub" id="rw-resSub"></p>
+      <div class="stats" id="rw-stats"></div>
+      <div class="preview" id="rw-preview"></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="rw-dl" type="button">تنزيل Excel (.xlsx)</button></div>
+    </section>
+  </section>
   </main>
 
   <footer>
@@ -1029,6 +1094,6 @@
 </div>
 
 <script src="xlsx.full.min.js"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

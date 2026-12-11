@@ -179,3 +179,7 @@
   tr.rowbad td{background:#fdecec}
   tr.rowgood td{background:#eefaf0}
   tr.rowinfo td{background:#eaf2fd}
+  .chk{display:flex;align-items:center;gap:8px;padding:6px 2px;cursor:pointer}
+  .chk input{width:18px;height:18px;accent-color:var(--accent,#1f6feb)}
+  .chk span{font-size:.95rem}
+  .collist{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:11px;padding:6px 10px;background:#fff}
