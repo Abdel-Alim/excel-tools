@@ -2379,7 +2379,7 @@
       var foot = '<tr><td><b>الإجمالي</b></td>' + out.aggs.map(function (a) { return '<td><b>' + U.esc(fmt(out.totals[a])) + '</b></td>'; }).join('') +
         '<td><b>' + out.totals.rows + '</b></td></tr>';
       $('gp-table').innerHTML = '<div class="tblwrap"><table><thead>' + head + '</thead><tbody>' + body + foot + '</tbody></table></div>';
-      $('gp-sub').textContent = 'عدد المجموعات: ' + out.groups.length + ' من ' + out.rows + ' صف — ' +
+      $('gp-sub').textContent = 'عدد المجموعات: ' + out.groups.length + ' — صفوف الملف: ' + out.rows + ' — ' +
         (out.valueName ? 'القيمة: ' + out.valueName + '، ' : '') + 'التجميع على ' + out.keyName + '.';
       $('gp-results').hidden = false;
       render();
@@ -2471,7 +2471,7 @@
         return '<tr><td>' + U.esc(g.key) + '</td><td>' + U.esc(fmt(g[agg])) + '</td><td>' + g.rows + '</td></tr>';
       }).join('');
       $('ch-table').innerHTML = '<div class="tblwrap"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
-      $('ch-sub').textContent = last.title + ' — ' + list.length + ' تصنيف من ' + res.groups.length + '.';
+      $('ch-sub').textContent = last.title + ' — التصنيفات المعروضة: ' + list.length + ' من ' + res.groups.length + '.';
       $('ch-results').hidden = false;
     });
 
